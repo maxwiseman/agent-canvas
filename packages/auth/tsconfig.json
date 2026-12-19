@@ -1,0 +1,6 @@
+{
+  "extends": "@agent-canvas/config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true
+  }
+}

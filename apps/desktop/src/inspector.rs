@@ -350,14 +350,18 @@ fn geometry(s: &Studio, t: Theme, n: &Layer) -> El {
     let mut group = section("geometry")
         .child(
             heading(t, "Position").child(
-                t.button("proportions", "Constrain proportions", &i::LINK)
-                    .size(23., 23.)
-                    .fill(if s.constrain {
-                        t.highlight
-                    } else {
-                        Color::TRANSPARENT
-                    })
-                    .on_press(|s: &mut Studio| s.constrain = !s.constrain),
+                t.button(
+                    "proportions",
+                    "Constrain proportions",
+                    if s.constrain { &i::LINK } else { &i::UNLINK },
+                )
+                .size(23., 23.)
+                .fill(if s.constrain {
+                    t.highlight
+                } else {
+                    Color::TRANSPARENT
+                })
+                .on_press(|s: &mut Studio| s.constrain = !s.constrain),
             ),
         )
         .child(
@@ -710,7 +714,7 @@ fn color(s: &Studio, t: Theme, target: ColorTarget) -> El {
             .child(spacer())
             .child(
                 ROW.square(
-                    t.button(format!("unlink-{key}"), "Detach color", &i::LINK),
+                    t.button(format!("unlink-{key}"), "Detach color", &i::UNLINK),
                     UNLINK,
                 )
                 .on_press(move |s: &mut Studio| s.set_color(target, Ink::Rgb(target.color(s)))),

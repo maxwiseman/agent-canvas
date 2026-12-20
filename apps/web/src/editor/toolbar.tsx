@@ -2,7 +2,6 @@ import {
 	ArrowUpRight,
 	ChevronDown,
 	Circle,
-	createLucideIcon,
 	Frame,
 	Hand,
 	ImagePlus,
@@ -10,6 +9,7 @@ import {
 	type LucideIcon,
 	MessageSquare,
 	Minus,
+	MousePointer2,
 	MoveDiagonal,
 	Pencil,
 	PenTool,
@@ -26,19 +26,8 @@ import { HistoryButtons } from "./header";
 import type { Tool } from "./types";
 import { IconButton, useEditor } from "./ui";
 
-const Pointer = createLucideIcon("MoveTool", [
-	[
-		"path",
-		{
-			d: "M3.15 5.7C2.57 3.68 4.06 2.44 5.93 3.3L20.05 9.79C21.86 10.62 21.67 12.78 19.71 13.23L14.82 14.34C14.03 14.52 13.61 14.92 13.3 15.68L11.55 20.03C10.83 21.83 8.82 21.8 8.18 19.97Z",
-			fill: "currentColor",
-			stroke: "none",
-			key: "tip",
-		},
-	],
-]);
 const icons: Record<Tool, [LucideIcon, string]> = {
-	select: [Pointer, "Move (V)"],
+	select: [MousePointer2, "Move (V)"],
 	frame: [Frame, "Frame (F)"],
 	section: [SquareDashed, "Section (Shift S)"],
 	rectangle: [Square, "Rectangle (R)"],

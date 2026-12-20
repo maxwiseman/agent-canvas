@@ -10,6 +10,7 @@ iconset="$target/AgentCanvas.iconset"
 mkdir -p "$contents/Resources" "$contents/MacOS" "$contents/Helpers"
 cargo run --locked --release --package agent-canvas --example iconset -- "$iconset"
 iconutil -c icns -o "$contents/Resources/AgentCanvas.icns" "$iconset"
+cp apps/desktop/assets/Lucide-LICENSE "$contents/Resources/Lucide-LICENSE"
 cp apps/desktop/macos/Info.plist "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 # Replace the file atomically so a running preview keeps its original executable.

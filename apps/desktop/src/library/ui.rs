@@ -233,7 +233,7 @@ fn rail(s: &Studio, t: Theme, w: f32) -> El {
         ("all-projects", "All projects", &i::CANVAS, Scope::All),
         ("recent-projects", "Recent", &i::CLOCK, Scope::Recent),
         ("cloud-projects", "Cloud", &i::CLOUD, Scope::Cloud),
-        ("local-projects", "On this Mac", &i::SCREEN, Scope::Local),
+        ("local-projects", "On this Mac", &i::DRIVE, Scope::Local),
     ] {
         view = view.child(
             row_for(key, name, glyph, s.library.scope == scope).on_press(
@@ -413,7 +413,7 @@ fn tile(item: &Card, w: f32, h: f32, t: Theme, index: usize) -> El {
     let source = item.source.clone();
     let (glyph, location) = match source {
         Source::Cloud { .. } => (&i::CLOUD, "Cloud"),
-        Source::Local { .. } => (&i::SCREEN, "On this Mac"),
+        Source::Local { .. } => (&i::DRIVE, "On this Mac"),
         Source::Example => (&i::POSTER, "Example"),
     };
     let mut caption = location.to_string();

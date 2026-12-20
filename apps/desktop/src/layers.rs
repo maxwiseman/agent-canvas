@@ -25,8 +25,8 @@ pub fn glyph(kind: &Kind) -> &'static Icon {
         Kind::Polygon { inner: Some(_), .. } => &i::STAR,
         Kind::Polygon { .. } => &i::POLYGON,
         Kind::Line { arrow: true, .. } => &i::ARROW,
-        Kind::Line { .. } => &i::LINE,
-        Kind::Vector { .. } => &i::VECTOR,
+        Kind::Line { .. } => &i::MINUS,
+        Kind::Vector { .. } => &i::PEN,
         Kind::Text(_) => &i::TEXT,
         Kind::Image { .. } => &i::IMAGE,
     }

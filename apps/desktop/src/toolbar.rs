@@ -89,7 +89,7 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
                 .child(el().size(DIVIDER, 22.).center().child(t.divider()))
                 .child(
                     shape
-                        .square(t.button("tool-image", "Place image   ⇧⌘K", &i::IMAGE), side)
+                        .square(t.button("tool-image", "Place image   ⇧⌘K", &i::IMAGE_PLUS), side)
                         .on_press(Studio::place_images),
                 );
         }

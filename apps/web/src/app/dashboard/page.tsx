@@ -14,6 +14,7 @@ export default async function DashboardPage() {
 			initial={projects.map((p) => ({
 				...p,
 				updatedAt: p.updatedAt.toISOString(),
+				openedAt: p.openedAt?.toISOString() ?? null,
 			}))}
 		/>
 	);

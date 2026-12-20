@@ -5,6 +5,7 @@ import {
 	CloudCheck,
 	CloudUpload,
 	Ellipsis,
+	HardDrive,
 	LayoutDashboard,
 	PanelLeft,
 	PanelRight,
@@ -18,12 +19,15 @@ import { Avatar, IconButton, useEditor } from "./ui";
 export function Header() {
 	const { s, e } = useEditor();
 	const cloud = s.cloud;
-	const status = cloud?.status ?? "Local";
-	const Sync = cloud?.error
-		? CloudAlert
-		: cloud?.dirty
-			? CloudUpload
-			: CloudCheck;
+	const status = cloud?.status ?? s.local?.status ?? "Local";
+	const error = cloud?.error || s.local?.error;
+	const Sync = !cloud
+		? HardDrive
+		: cloud?.error
+			? CloudAlert
+			: cloud?.dirty
+				? CloudUpload
+				: CloudCheck;
 	const tabs = s.tabs.flatMap(
 		(id) => s.doc.agents?.filter((a) => a.id === id) ?? [],
 	);
@@ -34,7 +38,7 @@ export function Header() {
 					className="project-home"
 					type="button"
 					onClick={() => e.exit()}
-					aria-label={cloud ? "Back to projects" : "Back to sign in"}
+					aria-label="Back to projects"
 				>
 					<ChevronLeft className="phone-only" size={23} />
 					<svg
@@ -97,8 +101,8 @@ export function Header() {
 			</button>
 			<div className="header-side end">
 				<button
-					className={`sync ${cloud?.error ? "failed" : ""}`}
-					title={cloud?.error || status}
+					className={`sync ${error ? "failed" : ""}`}
+					title={error || status}
 					aria-label={`Sync status · ${status}`}
 					type="button"
 					onClick={() => e.dialog({ kind: "sync" })}

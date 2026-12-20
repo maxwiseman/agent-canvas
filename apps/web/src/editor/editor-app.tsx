@@ -2,13 +2,14 @@
 import "./editor.css";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { readLocal } from "@/library/local";
 import { Chat } from "./agents";
 import { Dialogs } from "./dialogs";
 import { Editor } from "./editor";
 import { loadEngine } from "./engine";
 import { Header } from "./header";
 import { Inspector } from "./inspector";
-import { openProject } from "./io";
+import { api, Media, openProject } from "./io";
 import { LayersPanel } from "./layers";
 import { Stage } from "./stage";
 import { describe, type Tool } from "./types";
@@ -163,23 +164,58 @@ function Shell() {
 	);
 }
 
-export default function EditorApp({ id }: { id?: string }) {
+export default function EditorApp({
+	id,
+	localId,
+}: {
+	id?: string;
+	localId?: string;
+}) {
 	const [editor, ready] = useState<Editor>();
 	const [error, fail] = useState("");
 	useEffect(() => {
 		let disposed = false;
 		let current: Editor | undefined;
 		async function boot() {
-			const [engine, project] = await Promise.all([
+			const [engine, project, local] = await Promise.all([
 				loadEngine(),
 				id ? openProject(id) : undefined,
+				localId ? readLocal(localId, true) : undefined,
 			]);
 			if (disposed) return;
-			const doc =
-				project?.document ??
-				engine(null, { type: "new", sample: true }).document;
-			current = new Editor(engine, doc, project);
+			const media = new Media(false);
+			const doc = local
+				? engine(await media.compact(local.document), { type: "validate" })
+						.document
+				: (project?.document ??
+					engine(null, { type: "new", sample: true }).document);
+			if (disposed) return;
+			current = new Editor(
+				engine,
+				doc,
+				project,
+				local ? { entry: local.entry, media } : undefined,
+			);
 			current.start();
+			if (id)
+				void api(`/api/projects/${id}`, "POST", { action: "open" }).catch(
+					() => {},
+				);
+			if (["#guide", "#guide-paused"].includes(window.location.hash)) {
+				const agent = doc.agents?.[0];
+				if (agent) current.openAgent(agent.id);
+				if (window.location.hash === "#guide-paused")
+					current.warn(
+						new Error(
+							"Your files are saved. The guide may not have started. Retry the request here.",
+						),
+					);
+				window.history.replaceState(
+					window.history.state,
+					"",
+					window.location.pathname,
+				);
+			}
 			ready(current);
 		}
 		boot().catch((e) => {
@@ -189,7 +225,7 @@ export default function EditorApp({ id }: { id?: string }) {
 			disposed = true;
 			current?.stop();
 		};
-	}, [id]);
+	}, [id, localId]);
 	if (!editor)
 		return (
 			<main className="studio loading">

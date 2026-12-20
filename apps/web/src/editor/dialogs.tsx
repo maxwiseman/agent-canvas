@@ -105,7 +105,9 @@ function Sync() {
 	const room = s.cloud;
 	const [busy, busyWith] = useState(false);
 	return (
-		<Window title={room ? "Cloud sync" : "Local example"}>
+		<Window
+			title={room ? "Cloud sync" : s.local ? "On this device" : "Local example"}
+		>
 			{room ? (
 				<>
 					<p className="subtle">
@@ -149,6 +151,20 @@ function Sync() {
 							Version history
 						</button>
 					</div>
+				</>
+			) : s.local ? (
+				<>
+					<p className={s.local.error ? "failure" : "subtle"}>
+						{s.local.error ||
+							"Changes save in this browser. Clearing site data removes these projects. Download a copy to keep a backup."}
+					</p>
+					{s.local.error && (
+						<div className="menu">
+							<button type="button" onClick={() => e.save()}>
+								Try saving again
+							</button>
+						</div>
+					)}
 				</>
 			) : (
 				<p className="subtle">

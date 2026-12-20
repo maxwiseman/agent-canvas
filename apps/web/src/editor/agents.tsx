@@ -24,7 +24,9 @@ import { Avatar, Confirm, IconButton, Segments, useEditor, Window } from "./ui";
 function canRun(agent: Agent, remote: boolean) {
 	return remote && agent.model.provider === "cloud";
 }
-function hint(agent: Agent, remote: boolean) {
+function hint(agent: Agent, remote: boolean, local = false) {
+	if (local)
+		return "Saved in this browser. Copy the project to Cloud from Projects to run agents.";
 	return !remote
 		? "Saved in this tab. Cloud projects can run agents."
 		: agent.model.provider === "chatgpt"
@@ -233,7 +235,7 @@ export function Chat({
 	const follow = useRef(true);
 	const send = canRun(a, !!e.room);
 	const model = a.model;
-	const info = hint(a, !!e.room);
+	const info = hint(a, !!e.room, !!e.local);
 	const last = s.version;
 	const hasMessages = a.notes.length > 0;
 	useLayoutEffect(() => {
@@ -527,7 +529,7 @@ export function Comment({ point, thread }: { point: Point; thread?: number }) {
 							onChange={(ev) => write(ev.target.value)}
 						/>
 						{!send && agent && (
-							<p className="subtle">{hint(agent, !!e.room)}</p>
+							<p className="subtle">{hint(agent, !!e.room, !!e.local)}</p>
 						)}
 						<Confirm
 							disabled={!text.trim() || running}

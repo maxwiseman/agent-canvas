@@ -1,3 +1,4 @@
+import { LocalSession, type Project } from "@/library/local";
 import { merge } from "./engine";
 import { api, create, exportArt, Media } from "./io";
 import { Room } from "./room";
@@ -86,6 +87,7 @@ type Entry = {
 export class Editor {
 	readonly drafts = new Map<number, string>();
 	readonly room?: Room;
+	readonly local?: LocalSession;
 	readonly media: Media;
 	readonly engine: Engine;
 	private data: Data;
@@ -97,9 +99,22 @@ export class Editor {
 	private reportCache?: { doc: CanvasDoc; reports: Report[] };
 	private loading = 0;
 	private canceled = false;
-	constructor(engine: Engine, doc: CanvasDoc, remote?: Remote) {
+	constructor(
+		engine: Engine,
+		doc: CanvasDoc,
+		remote?: Remote,
+		local?: { entry: Project; media: Media },
+	) {
 		this.engine = engine;
-		this.media = new Media(!!remote);
+		this.media = local?.media ?? new Media(!!remote);
+		if (local)
+			this.local = new LocalSession(
+				local.entry,
+				doc,
+				engine,
+				this.media,
+				this.notify,
+			);
 		const first = doc.pages[0];
 		const poster = first.children?.find((n) => n.product === "poster");
 		const selection = poster ? [poster.id] : [];
@@ -132,9 +147,11 @@ export class Editor {
 		this.canceled = false;
 		this.refreshMedia();
 		this.room?.start();
+		this.local?.start();
 	}
 	stop() {
 		this.room?.stop();
+		this.local?.stop();
 		this.canceled = true;
 		window.clearTimeout(this.messageTimer);
 	}
@@ -203,6 +220,9 @@ export class Editor {
 			area: this.area,
 			currentPage: this.viewPage(),
 			cloud: this.room?.display(),
+			local: this.local
+				? { status: this.local.status, error: this.local.error }
+				: undefined,
 		};
 	}
 	private cached?: ReturnType<Editor["state"]>;
@@ -282,6 +302,7 @@ export class Editor {
 			floating: agent(this.data.floating),
 			error: "",
 		});
+		this.local?.changed(doc);
 		this.refreshMedia();
 	}
 	receive = (doc: CanvasDoc) => {
@@ -615,6 +636,15 @@ export class Editor {
 		}
 	}
 	async save() {
+		if (this.local) {
+			try {
+				await this.local.flush();
+				this.notice("Saved on this device");
+			} catch (error) {
+				this.warn(error);
+			}
+			return;
+		}
 		if (!this.room) {
 			await this.media.download(this.doc).catch(this.warn);
 			return;
@@ -629,6 +659,7 @@ export class Editor {
 	async exit() {
 		try {
 			if (this.room) await this.room.flush();
+			await this.local?.flush();
 		} catch {
 			this.dialog({ kind: "sync" });
 			return;

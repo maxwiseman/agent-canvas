@@ -13,7 +13,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     sync::{
-        Arc,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -69,19 +69,61 @@ pub struct Model {
     pub display_name: String,
     visibility: String,
 }
+// The open window owns only the short-lived access token. A worker gets a
+// weak reference so changing profiles invalidates its next tool step. The
+// refresh token stays in Keychain and is read under the rotation lock.
+struct AccessToken {
+    value: String,
+    expiry: u64,
+}
+pub(super) struct Authorization {
+    pub identity: String,
+    token: Weak<Mutex<AccessToken>>,
+}
+impl Authorization {
+    pub fn bearer(&self) -> Result<String, String> {
+        let session = self.token.upgrade().ok_or(AGAIN)?;
+        let mut cached = session.lock().map_err(|_| AGAIN)?;
+        if cached.expiry <= now() + 60 {
+            *cached = renew(&self.identity)?;
+        }
+        Ok(cached.value.clone())
+    }
+}
+impl Registration {
+    fn identity(&self) -> String {
+        super::network::digest(&format!("{}:{}", self.client, self.sub))
+    }
+}
+impl Tokens {
+    fn access(&self) -> AccessToken {
+        AccessToken {
+            value: self.access.clone(),
+            expiry: self.expiry,
+        }
+    }
+}
 #[derive(Default)]
 pub struct Profile {
+    session: Option<(String, Arc<Mutex<AccessToken>>)>,
     pub models: Vec<Model>,
     pub error: Option<String>,
     labels: Vec<(String, bool)>,
     active: Option<usize>,
     cancel: Option<Arc<AtomicBool>>,
     confirmation: bool,
+    pub(super) locked: bool,
 }
 impl Profile {
     pub fn connected(&self) -> bool {
-        self.active
-            .is_some_and(|i| self.labels.get(i).is_some_and(|v| v.1))
+        self.session.is_some()
+    }
+    pub(super) fn authorization(&self) -> Option<Authorization> {
+        let (identity, session) = self.session.as_ref()?;
+        Some(Authorization {
+            identity: identity.clone(),
+            token: Arc::downgrade(session),
+        })
     }
 }
 fn now() -> u64 {
@@ -112,13 +154,18 @@ fn lock() -> Result<File, String> {
 }
 impl Vault {
     fn read() -> Result<Self, String> {
-        Ok(secrets::read(KEY)?.unwrap_or_default())
+        Ok(secrets::read(KEY, secrets::Access::Silent)?.unwrap_or_default())
     }
     fn persist(&self) -> Result<(), String> {
         secrets::write(KEY, self)
     }
     fn profile(&self) -> Profile {
         Profile {
+            session: self.active.and_then(|i| {
+                let account = self.accounts.get(i)?;
+                let tokens = account.tokens.as_ref()?;
+                Some((account.identity(), Arc::new(Mutex::new(tokens.access()))))
+            }),
             active: self.active,
             labels: self
                 .accounts
@@ -131,8 +178,9 @@ impl Vault {
     }
 }
 
-pub fn restore() -> Result<Profile, String> {
-    Ok(Vault::read()?.profile())
+pub(super) fn restore(access: secrets::Access) -> Result<Profile, String> {
+    let vault: Vault = secrets::read(KEY, access)?.unwrap_or_default();
+    Ok(vault.profile())
 }
 
 struct Attempt {
@@ -402,23 +450,16 @@ fn login(
     Ok(profile)
 }
 
-pub(super) fn identity() -> Result<String, String> {
-    let v = Vault::read()?;
-    let a = v.accounts.get(v.active.ok_or(AGAIN)?).ok_or(AGAIN)?;
-    Ok(super::network::digest(&format!("{}:{}", a.client, a.sub)))
-}
-pub(super) fn access_token_for(expected: Option<&str>) -> Result<String, String> {
+fn renew(expected: &str) -> Result<AccessToken, String> {
     let _guard = lock()?;
     let mut v = Vault::read()?;
     let account = v.accounts.get_mut(v.active.ok_or(AGAIN)?).ok_or(AGAIN)?;
-    if expected.is_some_and(|id| {
-        id != super::network::digest(&format!("{}:{}", account.client, account.sub))
-    }) {
+    if expected != account.identity() {
         return Err(AGAIN.into());
     }
     let tokens = account.tokens.as_mut().ok_or(AGAIN)?;
     if tokens.expiry > now() + 60 {
-        return Ok(tokens.access.clone());
+        return Ok(tokens.access());
     }
     let grant = exchange(
         &[
@@ -430,7 +471,7 @@ pub(super) fn access_token_for(expected: Option<&str>) -> Result<String, String>
         false,
     )?;
     *tokens = grant.tokens();
-    let access = tokens.access.clone();
+    let access = tokens.access();
     v.persist()?;
     Ok(access)
 }
@@ -470,14 +511,14 @@ fn logout() -> Result<Profile, String> {
     Ok(profile)
 }
 
-fn catalog() -> Result<Vec<Model>, String> {
+fn catalog(auth: &Authorization) -> Result<Vec<Model>, String> {
     #[derive(Deserialize)]
     struct Catalog {
         models: Vec<Model>,
     }
     let response = client()?
         .get(format!("{RESOURCE}/models"))
-        .bearer_auth(access_token_for(None)?)
+        .bearer_auth(auth.bearer()?)
         .send()
         .map_err(|_| OFFLINE)?;
     if response.status().as_u16() == 401 {
@@ -506,19 +547,27 @@ impl Studio {
                 self.cloud.chat = v;
                 if self.cloud.chat.connected() {
                     self.refresh_models();
+                    self.resume_local();
                 }
             }
             Err(e) => self.cloud.chat.error = Some(e),
         }
     }
     pub(super) fn refresh_models(&mut self) {
-        self.job(Job::Models, catalog, |s, result, _| match result {
-            Ok(models) => {
-                s.cloud.chat.models = models;
-                s.cloud.chat.error = None;
-            }
-            Err(e) => s.cloud.chat.error = Some(e),
-        });
+        let Some(auth) = self.cloud.chat.authorization() else {
+            return;
+        };
+        self.job(
+            Job::Models,
+            move || catalog(&auth),
+            |s, result, _| match result {
+                Ok(models) => {
+                    s.cloud.chat.models = models;
+                    s.cloud.chat.error = None;
+                }
+                Err(e) => s.cloud.chat.error = Some(e),
+            },
+        );
     }
     fn chat_login(&mut self, index: Option<usize>) {
         let Some(handle) = self.handle.clone() else {
@@ -589,6 +638,24 @@ pub fn settings(s: &Studio, t: Theme, mut body: El) -> El {
     let busy = s.cloud.busy.is_some();
     let active = chat.active.and_then(|i| chat.labels.get(i));
     body=body.child(t.caption("Use subscription models on this Mac. Agent Canvas sends requests directly to OpenAI. Cloud projects still sync the chat and artwork.").w_full().wrap());
+    if chat.locked {
+        if let Some(e) = &chat.error {
+            body = body.child(label(e, 12., 465., t.danger).wrap().w_full());
+        }
+        return body.child(
+            t.action("unlock-chat", "Use saved ChatGPT login…", false)
+                .w_full()
+                .disabled(busy)
+                .help("Ask Keychain for your ChatGPT login")
+                .on_press(|s: &mut Studio| {
+                    s.job(
+                        Job::ChatLogin,
+                        || restore(secrets::Access::UserRequested),
+                        |s, result, _| s.activate_chat(result),
+                    )
+                }),
+        );
+    }
     if chat.confirmation && chat.connected() {
         body=body.child(label("Your ChatGPT plan is connected. Choose a subscription model in an agent tab to use it.",12.,510.,t.accent).w_full().wrap());
     }
@@ -671,6 +738,31 @@ pub fn settings(s: &Studio, t: Theme, mut body: El) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_tool_steps_reuse_only_the_selected_profiles_unexpired_token() {
+        let profile = Vault {
+            accounts: vec![Registration {
+                client: "fixture".into(),
+                sub: "one".into(),
+                email: "a@example.test".into(),
+                tokens: Some(Tokens {
+                    access: "temporary".into(),
+                    refresh: "unused".into(),
+                    expiry: now() + 3600,
+                }),
+            }],
+            active: Some(0),
+            ..Default::default()
+        }
+        .profile();
+        let auth = profile.authorization().unwrap();
+        for _ in 0..12 {
+            assert_eq!(auth.bearer().unwrap(), "temporary");
+        }
+        drop(profile);
+        assert!(auth.bearer().is_err());
+    }
 
     #[test]
     fn consent_url_and_callback_are_bound_to_this_attempt() {

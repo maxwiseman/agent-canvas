@@ -9,6 +9,8 @@ use crate::{
 use canvas_core::{Kind, Layer, Placement};
 use rune::{Color, El, Icon, Phase, ScrollSpec, TextStyle, Tx, col, el, icon, row, text_input};
 const HEIGHT: f32 = 27.;
+const LAYER_ROW: RoundedRow = RoundedRow::new(HEIGHT, 8.);
+const LAYER_ACTION: f32 = 21.;
 
 pub fn glyph(kind: &Kind) -> &'static Icon {
     match kind {
@@ -245,12 +247,11 @@ fn layer_row(s: &Studio, t: Theme, n: &Layer, depth: usize) -> El {
     };
     let opened = !s.collapsed.contains(&id);
     let f = Field::Name(id);
-    let mut node = row()
+    let mut node = LAYER_ROW
+        .row()
         .key(format!("item-{id}"))
         .w_full()
-        .h(HEIGHT)
-        .center_y()
-        .pr(4.)
+        .pr(LAYER_ROW.inset(LAYER_ACTION))
         .pl(if s.find.is_some() {
             0.
         } else {
@@ -259,8 +260,6 @@ fn layer_row(s: &Studio, t: Theme, n: &Layer, depth: usize) -> El {
         .role("treeitem")
         .label(&n.name)
         .checked(active)
-        .radius(6.)
-        .continuous_corners()
         .fill(if active {
             t.highlight
         } else {
@@ -391,7 +390,8 @@ fn layer_row(s: &Studio, t: Theme, n: &Layer, depth: usize) -> El {
             if n.locked { &i::LOCK } else { &i::UNLOCK },
         ),
         (
-            hovered || n.hidden,
+            // A visible lock must never move under the pointer when the eye appears.
+            hovered || n.hidden || n.locked,
             true,
             if n.hidden { "Show" } else { "Hide" },
             if n.hidden { &i::HIDDEN } else { &i::VISIBLE },
@@ -399,10 +399,12 @@ fn layer_row(s: &Studio, t: Theme, n: &Layer, depth: usize) -> El {
     ] {
         if show && !s.editing(f) {
             node = node.child(
-                el().key(format!("toggle-{id}-{hide}"))
-                    .size(20., 22.)
+                LAYER_ROW
+                    .square(el(), LAYER_ACTION)
+                    .key(format!("toggle-{id}-{hide}"))
                     .center()
-                    .radius(5.)
+                    .focusable(true)
+                    .focus_ring(2., 0., t.accent)
                     .hover(t.down)
                     .role("button")
                     .help(tooltip)
@@ -530,7 +532,7 @@ fn assets(s: &Studio, t: Theme) -> El {
                         "Remove and keep existing colors",
                         &i::MINUS,
                     )
-                    .size(20., 23.)
+                    .size(28., 28.)
                     .on_press(move |s: &mut Studio| {
                         s.edit("Remove color", |scene| {
                             scene.doc.remove_color(id);
@@ -566,14 +568,14 @@ fn assets(s: &Studio, t: Theme) -> El {
     }
     for n in masters {
         let id = n.id;
+        const ROW: RoundedRow = RoundedRow::new(36., 12.);
+        const ADD: f32 = 24.;
         components = components.child(
-            row()
+            ROW.row()
                 .key(format!("component-{id}"))
-                .h(30.)
+                .px(ROW.inset(ADD))
                 .w_full()
                 .gap(6.)
-                .center_y()
-                .radius(6.)
                 .hover(t.hover)
                 .child(icon(&i::COMPONENT, 16.).color(t.component))
                 .child(
@@ -585,13 +587,16 @@ fn assets(s: &Studio, t: Theme) -> El {
                 .child(spacer())
                 .on_press(move |s: &mut Studio| s.go_to_layer(id))
                 .child(
-                    t.button(format!("make-instance-{id}"), "Insert instance", &i::PLUS)
-                        .on_press(move |s: &mut Studio| {
-                            let center = s.camera(s.stage.size()).center;
-                            s.edit("Create instance", |scene| {
-                                scene.instance(id, scene.page, center).map(|_| ())
-                            });
-                        }),
+                    ROW.square(
+                        t.button(format!("make-instance-{id}"), "Insert instance", &i::PLUS),
+                        ADD,
+                    )
+                    .on_press(move |s: &mut Studio| {
+                        let center = s.camera(s.stage.size()).center;
+                        s.edit("Create instance", |scene| {
+                            scene.instance(id, scene.page, center).map(|_| ())
+                        });
+                    }),
                 ),
         );
     }
@@ -614,17 +619,22 @@ fn assets(s: &Studio, t: Theme) -> El {
             continue;
         };
         let n = s.doc().get(id).unwrap();
+        const ROW: RoundedRow = RoundedRow::new(38., 9.);
+        const PREVIEW: f32 = 30.;
         placed = placed.child(
-            row()
+            ROW.row()
                 .key(format!("image-{id}"))
                 .w_full()
-                .h(36.)
+                .px(ROW.inset(PREVIEW))
                 .gap(8.)
-                .center_y()
-                .radius(5.)
                 .hover(t.hover)
                 .on_press(move |s: &mut Studio| s.go_to_layer(id))
-                .child(el().size(30., 30.).radius(5.).pixels(p))
+                .child(
+                    ROW.square(el(), PREVIEW)
+                        .key(format!("thumbnail-{id}"))
+                        .clip_rounded(ROW.inner_radius(PREVIEW))
+                        .pixels(p),
+                )
                 .child(t.caption(&n.name).shrink().min_w(0.).truncate()),
         );
     }

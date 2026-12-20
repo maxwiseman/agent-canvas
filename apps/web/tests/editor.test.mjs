@@ -77,6 +77,27 @@ test("logo variants remain linked on apparel and the layer can be dragged", () =
 		"frame",
 	);
 });
+test("changing a chat reference keeps the draft, switches pages and targets the next prompt", () => {
+	const e = client();
+	const agent = e.doc.agents[0].id;
+	e.openAgent(agent);
+	e.drafts.set(agent, "Apply this style");
+	e.setReference(35);
+	expect(e.page).toBe(28);
+	expect(e.primary.name).toBe("Caption");
+	expect(e.snapshot().agent).toBe(agent);
+	expect(e.drafts.get(agent)).toBe("Apply this style");
+	expect(
+		e.prompt(agent, "Keep the existing type scale", undefined, false),
+	).toBeTruthy();
+	expect(e.doc.agents[0].notes.at(-1).layer).toBe(35);
+	e.setReference(1);
+	expect(e.page).toBe(1);
+	expect(e.snapshot().selection).toEqual([]);
+	expect(e.snapshot().agent).toBe(agent);
+	e.setReference(-1);
+	expect(e.page).toBe(1);
+});
 test("ordered chat chunks only display once after reconnect", () => {
 	const preview = new StreamText();
 	for (const n of [0, 1, 0, 1, 2])
@@ -88,6 +109,17 @@ test("ordered chat chunks only display once after reconnect", () => {
 	});
 	expect(preview.text).toBe("");
 	expect(preview.label).toContain("fresh design");
+	expect(preview.mood).toBe("check");
+	preview.accept(4, {
+		type: "data-activity",
+		data: { tool: "canvas.inspect_canvas" },
+	});
+	expect(preview.mood).toBe("inspect");
+	preview.accept(5, { type: "data-activity", data: { tool: "edit_layers" } });
+	expect(preview.mood).toBe("design");
+	preview.accept(6, { type: "text-delta", delta: "Result" });
+	preview.accept(5, { type: "data-activity", data: { tool: "edit_layers" } });
+	expect(preview.mood).toBe("reply");
 });
 
 test("room restores missed changes after inactivity and preserves a competing edit", async () => {

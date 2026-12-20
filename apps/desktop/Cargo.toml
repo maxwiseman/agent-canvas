@@ -21,3 +21,6 @@ tungstenite = { version = "0.30",features=["rustls-tls-native-roots"] }
 
 [target.'cfg(target_os="macos")'.dependencies]
 security-framework = "3"
+[build-dependencies]
+# Parse the material shared with WebGL and Metal using Rune's shader compiler.
+naga = {version = "30.0.1", default-features = false, features = ["glsl-in", "wgsl-out", "wgsl-in"]}

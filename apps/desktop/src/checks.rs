@@ -620,7 +620,7 @@ pub fn panel(s: &Studio, t: Theme) -> El {
             )))
             .child(
                 t.button(format!("edit-rule-{id}"), "Edit rule", &i::PENCIL)
-                    .size(22., 23.)
+                    .size(22., 22.)
                     .on_press(move |s: &mut Studio| {
                         if let Some(r) = s.doc().rules.iter().find(|r| r.id == id) {
                             s.rule = Some(Draft::from_spec(Some(id), r.spec.clone()));
@@ -629,7 +629,7 @@ pub fn panel(s: &Studio, t: Theme) -> El {
             )
             .child(
                 t.button(format!("remove-rule-{id}"), "Remove rule", &i::MINUS)
-                    .size(22., 23.)
+                    .size(22., 22.)
                     .on_press(move |s: &mut Studio| {
                         s.edit("Remove rule", |scene| scene.apply(Edit::RemoveRule { id }));
                     }),
@@ -706,7 +706,7 @@ pub fn panel(s: &Studio, t: Theme) -> El {
                         )
                         .child(
                             t.button(format!("ignore-{id}-{index}"), "Ignore here", &i::MINUS)
-                                .size(19., 22.)
+                                .size(22., 22.)
                                 .on_press(move |s: &mut Studio, tx: &mut Tx| {
                                     s.exception = Some(ExceptionDraft {
                                         rule: id,
@@ -752,7 +752,7 @@ pub fn panel(s: &Studio, t: Theme) -> El {
                                     "Restore check",
                                     &i::REFRESH,
                                 )
-                                .size(20., 22.)
+                                .size(22., 22.)
                                 .on_press(move |s: &mut Studio| {
                                     s.edit("Restore check", |scene| {
                                         scene.apply(Edit::RestoreCheck {

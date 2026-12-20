@@ -165,29 +165,40 @@ fn products(t: Theme) -> El {
                 },
             ),
         ));
+    // The 16-point glyph has its own side bearings. The 11-point numerals
+    // have almost none, so inset each end to its visible height.
+    const ROW: RoundedRow = RoundedRow::new(30., 7.);
+    const ICON: f32 = 16.;
+    const NUMERALS: f32 = 10.;
     for p in Product::ALL {
         let (w, h) = p.dimensions();
         group = group.child(
-            row()
+            ROW.row()
                 .key(format!("product-{p:?}"))
                 .w_full()
-                .h(30.)
-                .px(3.)
+                .pl(ROW.inset(ICON))
+                .pr(ROW.inset(NUMERALS))
                 .gap(9.)
-                .center_y()
                 .role("button")
                 .label(format!("Add {}", p.name()))
                 .focusable(true)
                 .focus_ring(2., 0., t.accent)
-                .radius(6.)
-                .continuous_corners()
                 .hover(t.hover)
                 .press(t.down)
                 .on_press(move |s: &mut Studio| s.add_product(p))
-                .child(icon(product_glyph(p), 16.).color(t.dim))
+                .child(
+                    icon(product_glyph(p), ICON)
+                        .key(format!("product-icon-{p:?}"))
+                        .color(t.dim),
+                )
                 .child(label(p.name(), 12., 480., t.text))
                 .child(spacer())
-                .child(label(format!("{w} × {h}"), 11., 460., t.faint)),
+                .child(
+                    row().pt(1.).child(
+                        label(format!("{w} × {h}"), 11., 460., t.faint)
+                            .key(format!("product-size-{p:?}")),
+                    ),
+                ),
         );
     }
     group
@@ -289,7 +300,7 @@ fn selection(s: &Studio, t: Theme, n: &Layer) -> El {
                     if n.locked { "Unlock" } else { "Lock" },
                     if n.locked { &i::LOCK } else { &i::UNLOCK },
                 )
-                .size(21., 24.)
+                .size(24., 24.)
                 .on_press(move |s: &mut Studio| s.toggle_layer(id, false)),
             )
             .child(
@@ -298,13 +309,13 @@ fn selection(s: &Studio, t: Theme, n: &Layer) -> El {
                     if n.hidden { "Show" } else { "Hide" },
                     if n.hidden { &i::HIDDEN } else { &i::VISIBLE },
                 )
-                .size(21., 24.)
+                .size(24., 24.)
                 .on_press(move |s: &mut Studio| s.toggle_layer(id, true)),
             );
     }
     let mut group = section("selection").pt(6.).child(head);
     if s.scene().editable() && (count > 1 || s.scene().common_parent() != Some(s.scene().page)) {
-        let mut align = row().w_full().h(26.).center_y();
+        let mut align = row().w_full().h(28.).center_y().justify_between();
         for (index, (name, glyph)) in [
             ("Align left", &i::ALIGN_LEFT),
             ("Center horizontally", &i::ALIGN_CENTER),
@@ -319,19 +330,17 @@ fn selection(s: &Studio, t: Theme, n: &Layer) -> El {
             if index == 3 {
                 align = align.child(t.divider());
             }
-            align = align.child(
-                t.button(format!("align-{index}"), name, glyph)
-                    .grow(1.)
-                    .on_press(move |s: &mut Studio| {
-                        s.edit("Align", |scene| {
-                            scene.align(
-                                index < 3,
-                                [Align::Start, Align::Center, Align::End][index % 3],
-                            );
-                            Ok(())
-                        });
-                    }),
-            );
+            align = align.child(t.button(format!("align-{index}"), name, glyph).on_press(
+                move |s: &mut Studio| {
+                    s.edit("Align", |scene| {
+                        scene.align(
+                            index < 3,
+                            [Align::Start, Align::Center, Align::End][index % 3],
+                        );
+                        Ok(())
+                    });
+                },
+            ));
         }
         group = group.child(align);
     }
@@ -666,18 +675,20 @@ fn constraints(t: Theme, n: &Layer) -> El {
 
 fn color(s: &Studio, t: Theme, target: ColorTarget) -> El {
     let key = format!("color-{target:?}");
-    let mut row = pair()
-        .h(30.)
-        .radius(7.)
-        .continuous_corners()
+    const ROW: RoundedRow = RoundedRow::new(30., 10.);
+    const SWATCH: f32 = 20.;
+    const UNLINK: f32 = 22.;
+    let mut row = ROW
+        .row()
+        .key(format!("field-{key}"))
+        .w_full()
+        .gap(7.)
         .fill(t.field)
-        .pl(5.)
-        .pr(8.)
+        .pl(ROW.inset(SWATCH))
+        .pr(ROW.inset(UNLINK))
         .child(
-            el().key(key.clone())
-                .size(20., 20.)
-                .radius(5.)
-                .continuous_corners()
+            ROW.square(el(), SWATCH)
+                .key(key.clone())
                 .fill(rgb(target.color(s)))
                 .border(1., t.hover)
                 .role("button")
@@ -698,9 +709,11 @@ fn color(s: &Studio, t: Theme, target: ColorTarget) -> El {
             )
             .child(spacer())
             .child(
-                t.button(format!("unlink-{key}"), "Detach color", &i::LINK)
-                    .size(20., 22.)
-                    .on_press(move |s: &mut Studio| s.set_color(target, Ink::Rgb(target.color(s)))),
+                ROW.square(
+                    t.button(format!("unlink-{key}"), "Detach color", &i::LINK),
+                    UNLINK,
+                )
+                .on_press(move |s: &mut Studio| s.set_color(target, Ink::Rgb(target.color(s)))),
             );
     } else if s.picker != Some(target) {
         row = row.child(t.caption("#")).child(fields::field(

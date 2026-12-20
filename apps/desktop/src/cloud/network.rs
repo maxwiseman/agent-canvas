@@ -150,8 +150,10 @@ pub fn sign_in(email: &str, password: &str, invite: Option<&str>) -> Result<Sess
     })
 }
 
-pub fn restore() -> std::result::Result<Option<Session>, String> {
-    super::secrets::read(ACCOUNT)
+pub(super) fn restore(
+    access: super::secrets::Access,
+) -> std::result::Result<Option<Session>, String> {
+    super::secrets::read(ACCOUNT, access)
 }
 pub fn remember(session: &Session) -> std::result::Result<(), String> {
     super::secrets::write(ACCOUNT, session)

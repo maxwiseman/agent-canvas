@@ -2,6 +2,9 @@
 //! user's Keychain. The helper exchanges JSON lines over private pipes and
 //! cannot choose the destination, auth header, or subscription model.
 use super::{chatgpt, network};
+use crate::avatar::Mood;
+
+pub struct Update(pub String, pub Mood);
 use canvas_core::{Document, Id};
 use serde_json::{Value, json};
 use std::{
@@ -71,8 +74,7 @@ fn checkpoint_path(
     Ok(folder()?.join(format!("{}.json", network::digest(&body))))
 }
 
-pub fn resume_for(doc: &Document) -> Option<(Id, usize)> {
-    let identity = chatgpt::identity().ok()?;
+pub fn resume_for(doc: &Document, identity: &str) -> Option<(Id, usize)> {
     for agent in doc.agents.iter().filter(|a| a.model.local()) {
         for (index, note) in agent.notes.iter().enumerate().rev().take(8) {
             if note.answer.is_none()
@@ -80,7 +82,7 @@ pub fn resume_for(doc: &Document) -> Option<(Id, usize)> {
                     .pin
                     .as_ref()
                     .is_none_or(|p| !p.resolved && !p.replies.last().is_some_and(|r| r.from_agent))
-                && checkpoint_path(doc, agent.id, index, &identity).is_ok_and(|p| p.is_file())
+                && checkpoint_path(doc, agent.id, index, identity).is_ok_and(|p| p.is_file())
             {
                 return Some((agent.id, index));
             }
@@ -91,7 +93,7 @@ pub fn resume_for(doc: &Document) -> Option<(Id, usize)> {
 
 fn read_stream(
     input: impl Read,
-    show: &mut (impl FnMut(String) + ?Sized),
+    show: &mut (impl FnMut(Update) + ?Sized),
 ) -> Result<String, String> {
     let mut raw = String::new();
     let mut text = String::new();
@@ -109,16 +111,23 @@ fn read_stream(
             continue;
         };
         match event["type"].as_str() {
+            Some("response.output_item.added") if event["item"]["type"] == "function_call" => {
+                let tool = event["item"]["name"].as_str();
+                show(Update(
+                    Mood::caption(tool, None).to_owned(),
+                    Mood::during(tool, None),
+                ));
+            }
             Some("response.output_text.delta") => {
                 text.push_str(event["delta"].as_str().unwrap_or(""));
                 if last.elapsed() > Duration::from_millis(80) {
-                    show(text.clone());
+                    show(Update(text.clone(), Mood::Reply));
                     last = Instant::now();
                 }
             }
             Some("response.completed") => {
                 if !text.is_empty() {
-                    show(text);
+                    show(Update(text, Mood::Reply));
                 }
                 raw.push('\n');
                 return Ok(raw);
@@ -172,12 +181,12 @@ fn valid_request(body: &Value, model: &str) -> bool {
 }
 fn request(
     body: &Value,
-    identity: &str,
-    show: &mut (impl FnMut(String) + ?Sized),
+    auth: &chatgpt::Authorization,
+    show: &mut (impl FnMut(Update) + ?Sized),
 ) -> Result<String, String> {
     let response = network::client()?
         .post("https://api.openai.com/v1/responses")
-        .bearer_auth(chatgpt::access_token_for(Some(identity))?)
+        .bearer_auth(auth.bearer()?)
         .timeout(Duration::from_secs(180))
         .json(body)
         .send()
@@ -194,19 +203,19 @@ fn request(
 }
 
 pub fn run(
+    auth: &chatgpt::Authorization,
     doc: Document,
     agent: Id,
     index: usize,
-    mut show: impl FnMut(String),
+    mut show: impl FnMut(Update),
 ) -> Result<Completion, String> {
-    let identity = chatgpt::identity()?;
-    let path = checkpoint_path(&doc, agent, index, &identity)?;
+    let path = checkpoint_path(&doc, agent, index, &auth.identity)?;
     let result = drive(
         doc,
         agent,
         index,
         &path,
-        |payload, show| request(payload, &identity, show),
+        |payload, show| request(payload, auth, show),
         &mut show,
     )?;
     Ok(Completion {
@@ -227,8 +236,8 @@ fn drive(
     agent: Id,
     index: usize,
     path: &Path,
-    mut infer: impl FnMut(&Value, &mut dyn FnMut(String)) -> Result<String, String>,
-    show: &mut impl FnMut(String),
+    mut infer: impl FnMut(&Value, &mut dyn FnMut(Update)) -> Result<String, String>,
+    show: &mut impl FnMut(Update),
 ) -> Result<Document, String> {
     let bot = doc.agent(agent).ok_or("Unknown agent.")?;
     if !bot.model.local() || index >= bot.notes.len() {
@@ -270,14 +279,13 @@ fn drive(
                 .map_err(|_| FAILED)?;
             let mut packet: Value = serde_json::from_str(&line).map_err(|_| FAILED)?;
             match packet["type"].as_str() {
-                Some("phase") => show(
-                    match packet["phase"].as_str() {
-                        Some("trial") => "Testing a fresh design…",
-                        Some("trainer") => "Reviewing the brand guide…",
-                        _ => "Designing…",
-                    }
-                    .to_owned(),
-                ),
+                Some("phase") => {
+                    let phase = packet["phase"].as_str();
+                    show(Update(
+                        Mood::caption(None, phase).to_owned(),
+                        Mood::during(None, phase),
+                    ));
+                }
                 Some("request") => {
                     if !valid_request(&packet["body"], &model) {
                         return Err("Unexpected subscription request.".into());
@@ -347,6 +355,23 @@ mod tests {
     }
 
     #[test]
+    fn local_tool_events_and_replies_animate_like_the_cloud() {
+        let mut wire = String::new();
+        for tool in ["inspect_canvas", "canvas.edit_layers", "check_design"] {
+            let item = json!({"type":"response.output_item.added", "item":{"type":"function_call","name":tool}});
+            wire.push_str(&format!("data: {item}\n\n"));
+        }
+        wire.push_str("data: {\"type\":\"response.output_text.delta\",\"delta\":\"Ready\"}\n\ndata: {\"type\":\"response.completed\"}\n\n");
+        let mut moods = vec![];
+        read_stream(wire.as_bytes(), &mut |update| moods.push(update.1)).unwrap();
+        moods.dedup();
+        assert_eq!(
+            moods,
+            [Mood::Inspect, Mood::Design, Mood::Check, Mood::Reply]
+        );
+    }
+
+    #[test]
     fn interrupted_stream_is_never_a_result() {
         let partial =
             "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Not done yet\"}\n\n";
@@ -358,7 +383,7 @@ mod tests {
         );
     }
 
-    fn simulated_stream(show: &mut dyn FnMut(String)) -> Result<String, String> {
+    fn simulated_stream(show: &mut dyn FnMut(Update)) -> Result<String, String> {
         let mut wire = String::new();
         for item in [
             json!({"type":"response.created","response":{"id":"resp_demo","created_at":1,"model":"gpt-5.4-mini"}}),
@@ -388,7 +413,7 @@ mod tests {
                 assert_eq!(body["tools"][0]["name"], "canvas");
                 simulated_stream(show)
             },
-            &mut |text| shown.push(text),
+            &mut |text| shown.push(text.0),
         )
         .unwrap();
         assert_eq!(

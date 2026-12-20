@@ -1,5 +1,4 @@
 use crate::{
-    agents,
     camera::Metrics,
     commands::Command,
     fields::{self, Field},
@@ -25,7 +24,7 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
         .window_drag()
         .child(
             el().key("canvas-tab")
-                .size(38., 32.)
+                .size(32., 32.)
                 .role("tab")
                 .label("Canvas")
                 .help("Canvas   ⌘1")
@@ -57,17 +56,14 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
             continue;
         };
         let active = s.active == Some(id);
+        const TAB: RoundedRow = RoundedRow::new(32., 10.);
+        const CLOSE: f32 = 22.;
         bar = bar.child(
-            row()
+            TAB.row()
                 .key(format!("agent-tab-{id}"))
                 .w(tab_width)
-                .h(32.)
-                .center_y()
-                .pl(7.)
-                .pr(4.)
+                .px(TAB.inset(CLOSE))
                 .gap(6.)
-                .radius(9.)
-                .continuous_corners()
                 .fill(if active { t.down } else { Color::TRANSPARENT })
                 .hover(t.hover)
                 .role("tab")
@@ -75,7 +71,7 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
                 .label(&profile.name)
                 .focusable(true)
                 .on_press(move |s: &mut Studio, tx: &mut Tx| s.set_tab(Some(id), tx))
-                .child(agents::avatar(profile.avatar, 22.))
+                .child(crate::avatar::agent(s, t, profile, 22., false))
                 .child(
                     label(&profile.name, 12., if active { 570. } else { 490. }, t.text)
                         .shrink()
@@ -84,13 +80,12 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
                 )
                 .child(spacer())
                 .child(
-                    el().key(format!("close-tab-{id}"))
-                        .size(20., 21.)
+                    TAB.square(el(), CLOSE)
+                        .key(format!("close-tab-{id}"))
                         .center()
                         .role("button")
                         .label("Close tab")
                         .hover(t.down)
-                        .radius(5.)
                         .on_press(move |s: &mut Studio, tx: &mut Tx| s.close_bot(id, tx))
                         .child(icon(&i::CLOSE, 13.).color(t.dim)),
                 ),
@@ -99,7 +94,7 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
     if s.bots.len() > max || s.doc().agents.len() > s.bots.len() {
         bar = bar.child(
             t.button("agent-menu", "Project agents", &i::DOWN)
-                .size(22., 28.)
+                .size(26., 26.)
                 .on_press(|s: &mut Studio, tx: &mut Tx| {
                     let mut menu = PopupMenu::new();
                     for agent in &s.doc().agents {
@@ -198,6 +193,19 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
                     &i::CHECKLIST,
                 )
                 .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Checks, tx)),
+            )
+            .child(
+                t.button(
+                    "toggle-summary",
+                    if s.summary {
+                        "Hide summary"
+                    } else {
+                        "Show summary"
+                    },
+                    &i::RIGHT_PANEL,
+                )
+                .checked(s.summary)
+                .on_press(|s: &mut Studio| s.summary = !s.summary),
             );
     }
     bar

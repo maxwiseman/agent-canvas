@@ -112,7 +112,7 @@ function Tree() {
 			<div className="tree-branch" key={n.id}>
 				<div
 					style={{ paddingLeft: Math.min(8, depth) * 15 }}
-					className={`tree-item ${s.selection.includes(n.id) ? "chosen" : ""} ${n.hidden ? "invisible" : ""}`}
+					className={`tree-item ${s.selection.includes(n.id) ? "chosen" : ""} ${n.hidden ? "hidden-layer" : ""} ${n.locked ? "locked-layer" : ""}`}
 					data-layer={n.id}
 				>
 					{folder ? (
@@ -285,8 +285,10 @@ function Asset({ name, source }: { name: string; source: number }) {
 					/>
 				</svg>
 			</span>
-			<span>{name}</span>
-			<Plus size={14} />
+			<span className="resource-name">{name}</span>
+			<span className="resource-action">
+				<Plus size={15} />
+			</span>
 		</button>
 	);
 }

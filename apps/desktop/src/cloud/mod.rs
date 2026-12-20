@@ -93,6 +93,7 @@ pub struct Cloud {
     pub visible: bool,
     pub settings: bool,
     session: Option<Session>,
+    login_locked: bool,
     projects: Vec<Head>,
     link: Option<Link>,
     queue: VecDeque<Prompt>,
@@ -101,6 +102,7 @@ pub struct Cloud {
     previews: HashMap<String, room::Preview>,
     local_id: Option<Uuid>,
     local_text: String,
+    local_mood: crate::avatar::Mood,
     completion: Option<(Document, local::Completion)>,
     document_id: Uuid,
     pub running: Option<(Id, usize)>,
@@ -122,6 +124,7 @@ impl Default for Cloud {
             visible: false,
             settings: false,
             session: None,
+            login_locked: false,
             projects: vec![],
             link: None,
             queue: VecDeque::new(),
@@ -133,6 +136,7 @@ impl Default for Cloud {
             previews: HashMap::new(),
             local_id: None,
             local_text: String::new(),
+            local_mood: Default::default(),
             completion: None,
             document_id: Uuid::new_v4(),
             serial: 0,
@@ -213,8 +217,8 @@ impl Cloud {
             });
         self.busy = Some(Job::Restore);
         let _ = rune::task::spawn("Restore accounts", move || {
-            let login = network::restore();
-            let chat = chatgpt::restore();
+            let login = network::restore(secrets::Access::Silent);
+            let chat = chatgpt::restore(secrets::Access::Silent);
             handle.update(move |s: &mut Studio, _: &mut Tx| {
                 if s.cloud.busy != Some(Job::Restore) {
                     return;
@@ -222,14 +226,15 @@ impl Cloud {
                 s.cloud.busy = None;
                 match login {
                     Ok(v) => s.cloud.session = v,
-                    Err(e) => s.cloud.error = Some(e),
+                    Err(_) => s.cloud.login_locked = true,
                 }
                 match chat {
                     Ok(profile) => s.cloud.chat = profile,
-                    Err(e) => s.cloud.chat.error = Some(e),
+                    Err(_) => s.cloud.chat.locked = true,
                 }
                 if s.cloud.chat.connected() {
                     s.refresh_models();
+                    s.resume_local();
                 } else if s.cloud.session.is_some() && s.cloud.visible {
                     s.list_projects();
                 }
@@ -540,6 +545,43 @@ impl Studio {
             self.refresh_models();
         }
     }
+    fn use_saved_login(&mut self) {
+        self.cloud.error = None;
+        self.job(
+            Job::Restore,
+            || network::restore(secrets::Access::UserRequested),
+            |s, result, _| match result {
+                Ok(Some(session)) => s.accept_login(session, None),
+                Ok(None) => s.cloud.login_locked = false,
+                Err(error) => s.cloud.error = Some(error),
+            },
+        );
+    }
+    fn accept_login(&mut self, session: Session, warning: Option<String>) {
+        self.cloud.login_locked = false;
+        self.cloud.password = TextEdit::new("").secure();
+        self.cloud.invite = TextEdit::new("").secure();
+        if self
+            .cloud
+            .link
+            .as_ref()
+            .is_some_and(|l| l.owner != session.email)
+        {
+            self.cloud.detach();
+            self.cloud.visible = true;
+            self.cloud.error=Some("The current canvas belongs to a different account. Save a new copy to sync it here.".into());
+        } else {
+            self.cloud.error = warning;
+        }
+        self.cloud.session = Some(session);
+        if let Some(l) = &mut self.cloud.link
+            && !l.conflict
+        {
+            l.blocked = false;
+            l.failures = 0;
+        }
+        self.list_projects();
+    }
     fn sign_in(&mut self) {
         if self.cloud.busy.is_some() {
             return;
@@ -556,24 +598,23 @@ impl Studio {
         self.cloud.error = None;
         self.cloud.password = TextEdit::new("").secure();
         self.cloud.invite = TextEdit::new("").secure();
-        self.job(Job::SignIn,move||{
-            let code=if signup&&invite.is_empty(){checkout_invite().unwrap_or_default()}else{invite};
-            let session=network::sign_in(&email,&pass,signup.then_some(code.as_str()))?;
-            let warning=network::remember(&session).err();
-            Ok::<_,Failure>((session,warning))
-        },|s,result,_|match result{
-            Ok((session,warning))=>{
-                if s.cloud.link.as_ref().is_some_and(|l|l.owner!=session.email){
-                    s.cloud.detach();
-                    s.cloud.visible=true;
-                    s.cloud.error=Some("The current canvas belongs to a different account. Save a new copy to sync it here.".into());
-                }else{s.cloud.error=warning;}
-                s.cloud.session=Some(session);
-                if let Some(l)=&mut s.cloud.link && !l.conflict{l.blocked=false;l.failures=0;}
-                s.list_projects();
-            }
-            Err(e)=>s.cloud.error=Some(e.message),
-        });
+        self.job(
+            Job::SignIn,
+            move || {
+                let code = if signup && invite.is_empty() {
+                    checkout_invite().unwrap_or_default()
+                } else {
+                    invite
+                };
+                let session = network::sign_in(&email, &pass, signup.then_some(code.as_str()))?;
+                let warning = network::remember(&session).err();
+                Ok::<_, Failure>((session, warning))
+            },
+            |s, result, _| match result {
+                Ok((session, warning)) => s.accept_login(session, warning),
+                Err(e) => s.cloud.error = Some(e.message),
+            },
+        );
     }
     fn sign_out(&mut self) {
         let Some(session) = self.cloud.session.clone() else {
@@ -807,6 +848,9 @@ impl Studio {
         self.cloud.wake(30);
     }
     pub(super) fn resume_local(&mut self) {
+        let Some(auth) = self.cloud.chat.authorization() else {
+            return;
+        };
         if !self.doc().agents.iter().any(|a| a.model.local()) {
             return;
         }
@@ -816,9 +860,16 @@ impl Studio {
         let original = self.doc().clone();
         let at = self.cloud.document_id;
         let _ = rune::task::spawn("Resume agent", move || {
-            if let Some((agent, index)) = local::resume_for(&original) {
+            if let Some((agent, index)) = local::resume_for(&original, &auth.identity) {
                 handle.update(move |s: &mut Studio, _: &mut Tx| {
-                    if s.cloud.document_id == at && s.doc() == &original {
+                    if s.cloud.document_id == at
+                        && s.doc() == &original
+                        && s.cloud
+                            .chat
+                            .authorization()
+                            .is_some_and(|a| a.identity == auth.identity)
+                        && !s.cloud.queued(agent, index)
+                    {
                         s.send_note(agent, index);
                     }
                 });
@@ -833,9 +884,11 @@ impl Studio {
             ..
         } = prompt;
         self.cloud.running = Some((agent, index));
+        self.cloud.local_mood = crate::avatar::Mood::Inspect;
         self.cloud.local_text.clear();
         if model.local() {
-            let Some(handle) = self.handle.clone() else {
+            let (Some(handle), Some(auth)) = (self.handle.clone(), self.cloud.chat.authorization())
+            else {
                 self.cloud.running = None;
                 return;
             };
@@ -843,10 +896,11 @@ impl Studio {
             let id = Uuid::new_v4();
             self.cloud.local_id = Some(id);
             if let Err(error) = rune::task::spawn("ChatGPT design", move || {
-                let result = local::run(original.clone(), agent, index, |text| {
+                let result = local::run(&auth, original.clone(), agent, index, |text| {
                     handle.update(move |s: &mut Studio, _: &mut Tx| {
                         if s.cloud.local_id == Some(id) {
-                            s.cloud.local_text = text;
+                            s.cloud.local_text = text.0;
+                            s.cloud.local_mood = text.1;
                         }
                     });
                 });

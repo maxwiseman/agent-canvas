@@ -11,7 +11,9 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import type { Mood } from "./activity";
 import type { Editor } from "./editor";
+import { showPortrait } from "./portrait";
 import { clamp } from "./types";
 
 export const Workspace = createContext<Editor | null>(null);
@@ -74,54 +76,49 @@ export function Segments<T extends string>({
 	);
 }
 
-export function Avatar({ seed, size = 24 }: { seed: number; size?: number }) {
-	const hue = [
-		"#65d298",
-		"#ffa64d",
-		"#9189ff",
-		"#ff7594",
-		"#56b8ff",
-		"#c4d84b",
-		"#da85ee",
-		"#fc7855",
-	][seed % 8];
-	const points = Array.from({ length: 64 }, (_, i) => {
-		const t = (i / 32) * Math.PI;
-		const r =
-			43.5 +
-			3.8 * Math.cos((5 + (seed % 5)) * t + seed * 0.94) +
-			1.8 * Math.sin(3 * t - seed * 0.94);
-		return `${50 + Math.cos(t) * r},${50 + Math.sin(t) * r}`;
-	}).join(" ");
+export function Avatar({
+	seed,
+	size = 24,
+	agent,
+	animate = false,
+}: {
+	seed: number;
+	size?: number;
+	agent?: number;
+	animate?: boolean;
+}) {
+	const ref = useRef<HTMLCanvasElement>(null);
+	const { s } = useEditor();
+	let mood: Mood = "idle";
+	if (agent && s.cloud) {
+		const prefix = `${agent}.`;
+		const latest = s.doc.agents?.find((a) => a.id === agent)?.notes.length ?? 0;
+		mood = s.cloud.messages.get(prefix + (latest - 1))?.mood ?? "idle";
+		for (const [key, run] of s.cloud.messages) {
+			if (
+				key.startsWith(prefix) &&
+				(run.status === "starting" || run.status === "running")
+			) {
+				mood = run.mood;
+				break;
+			}
+		}
+	}
+	const moving =
+		animate ||
+		(agent !== undefined && (s.agent === agent || s.floating === agent)) ||
+		(mood !== "idle" && mood !== "paused");
+	useEffect(() => {
+		if (ref.current) return showPortrait(ref.current, seed, size, mood, moving);
+	}, [seed, size, mood, moving]);
 	return (
-		<svg
-			aria-hidden="true"
-			width={size}
-			height={size}
-			viewBox="0 0 100 100"
+		<canvas
+			ref={ref}
 			className="avatar"
-		>
-			<polygon points={points} fill={hue} />
-			{[37, 62].map((x) => (
-				<g key={x}>
-					<rect x={x - 9} y={33} width={18} height={25} rx={9} fill="#fff" />
-					<ellipse
-						cx={x + 2 * Math.sin(seed * 0.94)}
-						cy={46}
-						rx={5}
-						ry={7}
-						fill="#171722"
-					/>
-				</g>
-			))}
-			<path
-				d="M43 64Q50 69 57 64"
-				fill="none"
-				stroke="#171722"
-				strokeWidth={3}
-				strokeLinecap="round"
-			/>
-		</svg>
+			style={{ width: size, height: size, flexShrink: 0 }}
+			tabIndex={-1}
+			aria-hidden="true"
+		/>
 	);
 }
 export function Numeric({

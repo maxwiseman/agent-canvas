@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod agents;
+mod avatar;
 mod camera;
 mod checks;
 mod cloud;
@@ -21,6 +22,7 @@ mod interaction;
 mod paint;
 mod product;
 mod state;
+mod summary;
 mod theme;
 mod toolbar;
 mod viewport;
@@ -33,7 +35,8 @@ use theme::Theme;
 use window::TITLEBAR;
 
 fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
-    let t = Theme::new(cx.system_dark());
+    let mut t = Theme::new(cx.system_dark());
+    t.motion = !cx.is_reduced_motion() && s.cloud.visible_window();
     let m = Metrics::new(cx.window_size(), s.layers, s.inspector);
     let header = header::header(s, t, m, cx.chrome_insets());
     let content = if let Some(id) = s.active {
@@ -110,6 +113,10 @@ fn main() {
                 });
             }),
             ("agent", |s| demo_bot(s, false)),
+            ("reference", |s: &mut Studio| {
+                s.select(20, false);
+                demo_bot(s, false)
+            }),
             ("pip", |s| demo_bot(s, true)),
             ("apparel", |s: &mut Studio| {
                 s.switch_page(s.doc().pages[1].id)
@@ -134,8 +141,12 @@ fn main() {
     let handle = app.handle();
     app.init(move || {
         let mut s = Studio::default();
-        s.cloud.initialize(handle.clone());
-        s.handle = Some(handle);
+        // Rune calls init for offscreen snapshots, scripts and scene inspection too.
+        // These fixtures must never start account, network or autosave work.
+        if !rune::is_headless() {
+            s.cloud.initialize(handle.clone());
+            s.handle = Some(handle);
+        }
         s
     })
     .on_open_files(|s, paths, tx| {

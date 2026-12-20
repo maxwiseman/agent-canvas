@@ -1,4 +1,4 @@
-//! Render the original macOS app icon at each requested pixel density.
+//! Compile the app mark at each platform's required pixel densities.
 use resvg::{
     tiny_skia::{Pixmap, Transform},
     usvg,
@@ -10,7 +10,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("Supply an iconset directory.")?,
     );
     std::fs::create_dir_all(&dir)?;
-    let tree = usvg::Tree::from_str(include_str!("../macos/Icon.svg"), &usvg::Options::default())?;
+    let source = include_str!("../macos/Icon.svg");
+    if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--ios")) {
+        // iOS applies its own mask. Render a full-bleed opaque background.
+        let svg = source.replace(
+            "  </defs>",
+            "  </defs><rect width=\"1024\" height=\"1024\" fill=\"url(#plate)\"/>",
+        );
+        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default())?;
+        let mut pixels = Pixmap::new(1024, 1024).unwrap();
+        resvg::render(&tree, Transform::identity(), &mut pixels.as_mut());
+        let rgb: Vec<u8> = pixels
+            .pixels()
+            .iter()
+            .flat_map(|p| [p.red(), p.green(), p.blue()])
+            .collect();
+        image::save_buffer(
+            dir.join("AppIcon.png"),
+            &rgb,
+            1024,
+            1024,
+            image::ColorType::Rgb8,
+        )?;
+        return Ok(());
+    }
+    let tree = usvg::Tree::from_str(source, &usvg::Options::default())?;
     for size in [16, 32, 128, 256, 512] {
         for (factor, suffix) in [(1, ""), (2, "@2x")] {
             let width = size * factor;

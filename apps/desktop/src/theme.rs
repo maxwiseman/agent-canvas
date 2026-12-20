@@ -20,6 +20,7 @@ pub fn rgb(v: u32) -> Color {
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub dark: bool,
+    pub motion: bool,
     pub material: Color,
     pub edge: Color,
     pub panel: Color,
@@ -44,6 +45,7 @@ impl Theme {
         let ink = if dark { Color::WHITE } else { Color::BLACK };
         Self {
             dark,
+            motion: true,
             material: color(0xE3E4E7, 0x29292B),
             edge: color(0xC9CACE, 0x444447),
             panel: color(0xFCFCFD, 0x252527),
@@ -117,6 +119,42 @@ pub fn label(s: impl Into<String>, size: f32, weight: f32, c: Color) -> El {
 }
 use crate::{icons, state::Studio};
 use rune::{PopupItem, PopupMenu, ScrollSpec, Tx, col, row};
+
+/// Use the same inset for the outside edge and both vertical edges.
+/// Subtracting it from the row's corner keeps the two curves concentric.
+#[derive(Clone, Copy)]
+pub struct RoundedRow {
+    height: f32,
+    radius: f32,
+}
+impl RoundedRow {
+    pub const fn new(height: f32, radius: f32) -> Self {
+        Self { height, radius }
+    }
+
+    pub fn row(self) -> El {
+        row()
+            .h(self.height)
+            .center_y()
+            .radius(self.radius)
+            .continuous_corners()
+    }
+
+    pub const fn inset(self, side: f32) -> f32 {
+        (self.height - side) * 0.5
+    }
+
+    pub const fn inner_radius(self, side: f32) -> f32 {
+        self.radius - self.inset(side)
+    }
+
+    pub fn square(self, child: El, side: f32) -> El {
+        child
+            .size(side, side)
+            .radius(self.inner_radius(side))
+            .continuous_corners()
+    }
+}
 
 pub fn spacer() -> El {
     el().grow(1.)
@@ -255,7 +293,7 @@ pub fn choice<T: Copy + PartialEq + 'static>(
         .h(29.)
         .center_y()
         .pl(9.)
-        .pr(5.)
+        .pr(7.)
         .gap(4.)
         .radius(7.)
         .continuous_corners()

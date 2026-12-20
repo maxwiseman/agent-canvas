@@ -110,16 +110,28 @@ fn new_agent_tabs_keep_the_same_notes_when_pinned() {
     let mut rt = app(Studio::default());
     click(&mut rt, "add-agent");
     let id = rt.state.active.unwrap();
-    click(&mut rt, "agent-role-1");
+    assert!(rt.find("agent-summary").is_some());
+    click(&mut rt, "reference-20");
+    assert_eq!(rt.state.scene().primary().unwrap().name, "Poster");
+    click(&mut rt, "toggle-summary");
+    assert!(rt.find("agent-summary").is_none());
+    click(&mut rt, "toggle-summary");
+    click(&mut rt, "mode-Trainer");
     click(&mut rt, "agent-brief");
     type_key(&mut rt, Key::Text("Use the brand blue.".into()));
     click(&mut rt, "save-note");
     let agent = rt.state.doc().agent(id).unwrap();
     assert!(agent.trainer);
+    assert_eq!(agent.notes[0].layer, Some(20));
     assert_eq!(agent.notes[0].text, "Use the brand blue.");
     click(&mut rt, "pin-agent");
     assert!(rt.state.active.is_none());
     assert_eq!(rt.state.pinned, Some(id));
+    assert!(rt.find("agent-summary").is_none());
+    assert!(rt.find("agent-rules").is_none());
+    assert!(rt.find("agent-guide").is_none());
+    click(&mut rt, "mode-Designer");
+    assert!(!rt.state.doc().agent(id).unwrap().trainer);
     click(&mut rt, "expand-agent");
     assert_eq!(rt.state.active, Some(id));
     assert!(rt.state.pinned.is_none());
@@ -222,4 +234,217 @@ fn simple_svg_keeps_curves_and_layers_but_no_external_files() {
     assert_ne!(paths[0].vertices[0].at, paths[0].vertices[0].outgoing);
     let external=crate::import::svg(br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128"><image width="128" height="128" xlink:href="apps/web/public/materials/tee.png"/></svg>"#);
     assert!(external.is_err());
+}
+#[test]
+fn references_keep_the_draft_and_switch_page_without_editing_the_document() {
+    let mut rt = app(Studio::default());
+    click(&mut rt, "add-agent");
+    let key = rt.state.active.unwrap();
+    click(&mut rt, "agent-brief");
+    type_key(&mut rt, Key::Text("Move the logo".into()));
+    let page = &rt.state.doc().pages[1];
+    let page_id = page.id;
+    let product = page.children[0].id;
+    let before = rt.state.doc().clone();
+    rt.state.pick_reference(product);
+    assert_eq!(rt.state.scene().primary().unwrap().id, product);
+    assert_eq!(rt.state.page().id, page_id);
+    rt.state.pick_reference(page_id);
+    assert!(rt.state.scene().primary().is_none());
+    assert_eq!(rt.state.doc(), &before);
+    assert_eq!(
+        rt.state
+            .bots
+            .iter()
+            .find(|b| b.id == key)
+            .unwrap()
+            .brief
+            .text,
+        "Move the logo"
+    );
+    frame(&mut rt);
+    click(&mut rt, "reference-preview");
+    assert_eq!(rt.state.active, None);
+    assert_eq!(rt.state.page().id, page_id);
+}
+fn check_inset(rt: &Runtime<Studio>, parent: &str, key: &str, left: bool) {
+    let nodes = rt.elements();
+    let find = |id: &str| {
+        nodes
+            .iter()
+            .find(|e| e.key.as_deref() == Some(id))
+            .unwrap_or_else(|| panic!("Missing {id}"))
+    };
+    let row = find(parent);
+    let child = find(key);
+    let [x, y, w, h] = row.rect;
+    let [a, b, width, height] = child.rect;
+    let gap = b - y;
+    assert!(gap > 0., "{parent}: {key} touches an edge");
+    for difference in [
+        width - height,
+        (y + h - b - height) - gap,
+        if left {
+            a - x - gap
+        } else {
+            x + w - a - width - gap
+        },
+        row.radius - child.radius - gap,
+    ] {
+        assert!(
+            difference.abs() < 0.01,
+            "{parent} {:?} vs {key} {:?}: {difference}",
+            row.rect,
+            child.rect
+        );
+    }
+}
+
+#[test]
+fn nested_icon_highlights_are_square_concentric_and_evenly_inset() {
+    for size in [(852., 540.), (1360., 860.)] {
+        let s = Studio {
+            assets: true,
+            ..Default::default()
+        };
+        let source = s.doc().logos[0].variants[0].source;
+        let mut rt = Runtime::new(s, view, size, Env::new(true, 2.));
+        frame(&mut rt);
+        let plus = format!("insert-logo-{source}");
+        let (x, y) = rt.find(&plus).unwrap();
+        rt.pointer_move(x, y);
+        frame(&mut rt);
+        let row = format!("logo-{source}");
+        check_inset(&rt, &row, &format!("logo-preview-{source}"), true);
+        check_inset(&rt, &row, &plus, false);
+        check_inset(&rt, "tools", "tool-Select", true);
+        check_inset(&rt, "tools", "tool-Comment", false);
+        check_inset(&rt, "zoom", "zoom-out", true);
+        check_inset(&rt, "zoom", "zoom-in", false);
+        for tool in ["Frame", "Rectangle", "Pen"] {
+            let nodes = rt.elements();
+            let rect = |key: &str| {
+                nodes
+                    .iter()
+                    .find(|e| e.key.as_deref() == Some(key))
+                    .unwrap()
+                    .rect
+            };
+            let [x, y, w, h] = rect(&format!("more-{tool}"));
+            let [a, b, u, v] = rect(&format!("highlight-more-{tool}"));
+            assert_eq!(u, v);
+            assert_eq!((x + w / 2., y + h / 2.), (a + u / 2., b + v / 2.));
+            assert!(h > v, "Keep the tall hit target around the menu icon");
+        }
+        click(&mut rt, "add-agent");
+        let id = rt.state.active.unwrap();
+        check_inset(
+            &rt,
+            &format!("agent-tab-{id}"),
+            &format!("close-tab-{id}"),
+            false,
+        );
+        check_inset(&rt, "agent-role", "mode-Designer", true);
+        check_inset(&rt, "agent-role", "mode-Trainer", false);
+        for k in ["mode-Trainer", "mode-Designer"] {
+            click(&mut rt, k);
+            assert_eq!(
+                rt.state.doc().agent(id).unwrap().trainer,
+                k == "mode-Trainer"
+            );
+        }
+    }
+}
+#[test]
+fn hovered_layer_actions_stay_square_when_one_or_both_are_visible() {
+    for (size, scale) in [((852., 540.), 1.), ((1360., 860.), 2.)] {
+        let mut s = Studio::default();
+        s.switch_page(s.doc().pages[1].id);
+        let caption = s
+            .page()
+            .children
+            .iter()
+            .find(|n| n.product == Some(Product::TShirt))
+            .unwrap()
+            .children
+            .iter()
+            .find(|n| n.name == "Caption")
+            .unwrap()
+            .id;
+        let mut rt = Runtime::new(s, view, size, Env::new(true, scale));
+        frame(&mut rt);
+        let row = format!("item-{caption}");
+        let eye = format!("toggle-{caption}-true");
+        let lock = format!("toggle-{caption}-false");
+        let (x, y) = rt.find(&row).unwrap();
+        rt.pointer_move(x, y);
+        frame(&mut rt);
+        for key in [&eye, &lock] {
+            let (a, b) = rt.find(key).unwrap();
+            rt.pointer_move(a, b);
+            frame(&mut rt);
+            check_inset(&rt, &row, &eye, false);
+            let nodes = rt.elements();
+            let rect = |key: &str| {
+                nodes
+                    .iter()
+                    .find(|e| e.key.as_deref() == Some(key))
+                    .unwrap()
+                    .rect
+            };
+            let [u, v, w, h] = rect(&lock);
+            let [r, t, m, n] = rect(&eye);
+            assert_eq!((w, h, v), (m, n, t));
+            assert!(u + w <= r);
+            click(&mut rt, key);
+            let layer = rt.state.doc().get(caption).unwrap();
+            assert_eq!((layer.locked, layer.hidden), (key == &lock, key == &eye));
+            rt.pointer_move(552., 120.);
+            frame(&mut rt);
+            check_inset(&rt, &row, &eye, false);
+            assert_eq!(
+                rt.find(key),
+                Some((a, b)),
+                "An action moved under the pointer"
+            );
+            click(&mut rt, key);
+            let layer = rt.state.doc().get(caption).unwrap();
+            assert!(
+                !layer.locked && !layer.hidden,
+                "{size:?} failed to toggle {key} back. hidden={} locked={}",
+                layer.hidden,
+                layer.locked
+            );
+        }
+    }
+}
+#[test]
+fn product_rows_balance_icon_and_dimension_margins() {
+    for (size, scale) in [((852., 540.), 1.), ((1360., 860.), 2.)] {
+        let mut rt = Runtime::new(Studio::default(), view, size, Env::new(true, scale));
+        frame(&mut rt);
+        let nodes = rt.elements();
+        let rect = |key: String| {
+            nodes
+                .iter()
+                .find(|n| n.key.as_ref() == Some(&key))
+                .unwrap_or_else(|| panic!("missing {key}"))
+                .rect
+        };
+        for p in Product::ALL {
+            let [x, y, w, h] = rect(format!("product-{p:?}"));
+            let [ix, iy, iw, ih] = rect(format!("product-icon-{p:?}"));
+            assert_eq!(iw, ih);
+            assert_eq!(ix - x, iy - y);
+            assert_eq!(ix - x, y + h - iy - ih);
+            let [tx, ty, tw, th] = rect(format!("product-size-{p:?}"));
+            let trailing = x + w - tx - tw;
+            assert!(
+                (trailing - 10.).abs() < 0.02,
+                "{p:?} dimensions have {trailing} pt margin"
+            );
+            assert!((ty + th / 2. - y - h / 2.).abs() <= 1.);
+            assert!(tx > ix + iw);
+        }
+    }
 }

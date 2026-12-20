@@ -86,7 +86,7 @@ impl Studio {
             .key("model-menu")
             .center_y()
             .gap(4.)
-            .px(6.)
+            .px(8.)
             .h(26.)
             .max_w(if pip { 119. } else { 220. })
             .radius(7.)

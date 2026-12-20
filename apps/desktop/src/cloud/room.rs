@@ -86,6 +86,7 @@ pub struct Preview {
     next: u64,
     pub text: String,
     pub activity: String,
+    pub mood: crate::avatar::Mood,
 }
 
 impl Preview {
@@ -100,6 +101,7 @@ impl Preview {
         let chunk = &frame["chunk"];
         match chunk["type"].as_str() {
             Some("text-delta") => {
+                self.mood = crate::avatar::Mood::Reply;
                 if let Some(piece) = chunk["delta"].as_str()
                     && self.text.len() < 32_768
                 {
@@ -111,12 +113,11 @@ impl Preview {
                 if data["reset"] == true {
                     self.text.clear();
                 }
-                self.activity = match data["phase"].as_str() {
-                    Some("trial") => "Testing a fresh design…",
-                    Some("trainer") => "Reviewing the brand guide…",
-                    _ => "Designing…",
-                }
-                .to_owned();
+                self.mood =
+                    crate::avatar::Mood::during(data["tool"].as_str(), data["phase"].as_str());
+                self.activity =
+                    crate::avatar::Mood::caption(data["tool"].as_str(), data["phase"].as_str())
+                        .to_owned();
             }
             _ => {}
         }
@@ -330,6 +331,24 @@ mod tests {
         p.consume(&json!({"sequence":2,"chunk":{"type":"data-activity","data":{"phase":"trial","reset":true}}}));
         assert!(p.text.is_empty());
         assert_eq!(p.activity, "Testing a fresh design…");
+        use crate::avatar::Mood;
+        assert_eq!(p.mood, Mood::Check);
+        for (i, (tool, expected)) in [
+            ("canvas.inspect_canvas", Mood::Inspect),
+            ("edit_layers", Mood::Design),
+            ("check_design", Mood::Check),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            p.consume(
+                &json!({"sequence":3+i, "chunk":{"type":"data-activity","data":{"tool":tool}}}),
+            );
+            assert_eq!(p.mood, expected);
+        }
+        p.consume(&json!({"sequence":6,"chunk":{"type":"text-delta","delta":"Done"}}));
+        p.consume(&json!({"sequence":5,"chunk":{"type":"data-activity","data":{"tool":"inspect_canvas"}}}));
+        assert_eq!(p.mood, Mood::Reply);
     }
 
     #[test]

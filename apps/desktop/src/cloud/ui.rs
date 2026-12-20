@@ -37,8 +37,9 @@ impl Studio {
             .center_y()
             .gap(6.)
             .h(28.)
-            .px(7.)
+            .center()
             .radius(7.)
+            .continuous_corners()
             .hover(t.hover)
             .role("button")
             .label("Cloud projects")
@@ -59,7 +60,9 @@ impl Studio {
                 .color(ink),
             );
         if wide {
-            button = button.child(label(status, 11.5, 510., ink));
+            button = button.px(7.).child(label(status, 11.5, 510., ink));
+        } else {
+            button = button.w(28.);
         }
         button
     }
@@ -219,9 +222,10 @@ impl Studio {
                 let opened = cloud.link.as_ref().is_some_and(|l| l.head.id == p.id);
                 let mut item = row()
                     .key(format!("project-{id}"))
-                    .h(44.)
+                    .h(40.)
                     .w_full()
-                    .px(9.)
+                    .pl(11.)
+                    .pr(14.)
                     .gap(11.)
                     .center_y()
                     .radius(9.)
@@ -248,6 +252,13 @@ impl Studio {
                         .w_full()
                         .wrap(),
                 )
+                .children((cloud.login_locked && !cloud.join).then(|| {
+                    t.action("unlock-cloud", "Use saved login…", false)
+                        .w_full()
+                        .disabled(busy)
+                        .help("Ask Keychain for your Agent Canvas login")
+                        .on_press(Studio::use_saved_login)
+                }))
                 .child(login_input(cloud, t, 0))
                 .child(login_input(cloud, t, 1));
             if cloud.join {

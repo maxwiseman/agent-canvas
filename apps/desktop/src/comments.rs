@@ -1,6 +1,6 @@
 //! Review pins are screen-space controls. Only the unzoomed anchor is persisted.
 use crate::{
-    agents::avatar,
+    avatar::still as avatar,
     camera::Camera,
     icons as i,
     state::{Bot, Studio, Tool},
@@ -361,7 +361,7 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
 }
 fn close(t: Theme) -> El {
     t.button("close-comment", "Close comment", &i::CLOSE)
-        .size(23., 24.)
+        .size(24., 24.)
         .on_press(|s: &mut Studio, tx: &mut Tx| {
             s.comment = None;
             tx.blur();

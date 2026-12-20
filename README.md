@@ -14,7 +14,8 @@ open "target/Agent Canvas.app"
 
 The development bundle is locally signed for this Mac. It includes the compiled agent helper. For live development use `bun run desktop:dev`. A local canvas can be edited, saved and exported without an account.
 
-- Press **⌘T** to open an agent. Use its pin button to keep the conversation on the canvas.
+- Press **⌘T** to open an agent. The pen and graduation cap in the composer switch between Designer and Trainer. The page or layer next to Send sets the target for the next message. Switching targets preserves the draft.
+- The Summary sidebar previews that target and links to your design guide and brand rules. Use the picture-in-picture button to chat over the canvas. The avatar follows the pointer and responds to tool activity. Reduce Motion keeps it still.
 - Press **C** and click to leave a comment. The pin follows the selected artwork as it moves and keeps a page position if its layer is deleted.
 - Use **Assets** for logo families, linked variants and reusable artwork. **Checks** shows measurable rules and review items. An intentional exception can be scoped to one instance with **Ignore here** and later restored.
 - Try **R**, **O**, **T**, **P**, **F**, **Shift+A** and **Shift+1** for rectangle, ellipse, text, pen, frame, auto layout and fit. **?** shows the shortcut list.
@@ -34,6 +35,8 @@ target/release/agent-canvas --render demo target/poster.png --layer 20 --scale 1
 The browser loads the Rust editing engine in WebAssembly. It supports direct selection and resizing, drawing, text, image import, product frames, logo variants, brand rules, agent tabs and pinned feedback. The inspector and layers appear as sheets on smaller screens. Use the title menu for the guide, exports and keyboard shortcuts. On a cloud project, **Version history** restores a revision as a new edit. The Mac app is required to start a subscription model. A browser can record a note for that model and display its synced result.
 
 ## Agents
+
+On Mac, a local rebuild may have a new code identity. The app checks Keychain silently when you open a window. If macOS needs permission, choose **Cloud → Use saved login…** or **Settings → Use saved ChatGPT login…** when you want to reconnect. Dismissing the request leaves local editing available. Offscreen previews and scripted renders start without any accounts.
 
 The same [AI SDK](https://ai-sdk.dev/) loop in `packages/agent-runner` handles cloud and Mac sessions. Tools operate on editable layers. A trainer can revise the project’s `DESIGN.md`, add a rule, and request a fresh one-shot design. It checks the example and the fresh design separately. A measurable issue must reproduce on the example and pass on the new result to be called verified. After three attempts it keeps the most recent design for review. Qualitative feedback stays available to the next agent. All brand checks are advisory.
 

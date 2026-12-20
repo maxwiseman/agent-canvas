@@ -1,18 +1,20 @@
 import {
 	ArrowUp,
 	CircleCheck,
+	GraduationCap,
 	History,
-	Layers,
 	Maximize2,
 	MessageSquare,
 	MessagesSquare,
-	File as PageIcon,
+	PanelRight,
+	PenTool,
 	PictureInPicture2,
 	Shuffle,
 	SquarePen,
 	X,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { ChatSummary, Reference } from "./chat-reference";
 import { type Agent, models, type Note, type Point } from "./types";
 import { Avatar, Confirm, IconButton, Segments, useEditor, Window } from "./ui";
 
@@ -34,7 +36,7 @@ export function AgentList() {
 			<div className="menu">
 				{s.doc.agents?.map((a) => (
 					<button key={a.id} type="button" onClick={() => e.openAgent(a.id)}>
-						<Avatar seed={a.avatar} />
+						<Avatar seed={a.avatar} agent={a.id} />
 						<span>{a.name}</span>
 						<small>{a.trainer ? "Trainer" : "Designer"}</small>
 					</button>
@@ -109,6 +111,7 @@ function Message({
 			{note.answer && <p className="from-agent">{note.answer}</p>}
 			{live && waiting && (
 				<p className="progress" role="status">
+					<Avatar seed={agent.avatar} size={38} agent={agent.id} />{" "}
 					{state.progress}
 				</p>
 			)}
@@ -154,7 +157,7 @@ function Profile({ a, finish }: { a: Agent; finish: () => void }) {
 				className="new-avatar"
 				onClick={() => change(crypto.getRandomValues(new Uint32Array(1))[0])}
 			>
-				<Avatar seed={avatar} size={55} />
+				<Avatar seed={avatar} size={69} animate />
 				<Shuffle size={16} />
 				Change avatar
 			</button>
@@ -205,15 +208,22 @@ export function Chat({
 	const [text, setText] = useState(e.drafts.get(a.id) ?? "");
 	const [edit, editing] = useState(false);
 	const scroll = useRef<HTMLDivElement>(null);
+	const composer = useRef<HTMLTextAreaElement>(null);
+	const [summary, toggle] = useState(
+		() => typeof window !== "undefined" && window.innerWidth >= 860,
+	);
 	const follow = useRef(true);
 	const send = canRun(a, !!e.room);
 	const model = a.model;
 	const info = hint(a, !!e.room);
 	const last = s.version;
+	const hasMessages = a.notes.length > 0;
 	useLayoutEffect(() => {
-		if (last >= 0 && !edit && follow.current && scroll.current)
+		if (last < 0 || edit || !scroll.current) return;
+		if (!hasMessages) scroll.current.scrollTop = 0;
+		else if (follow.current)
 			scroll.current.scrollTop = scroll.current.scrollHeight;
-	}, [last, edit]);
+	}, [last, edit, hasMessages]);
 	function write(value: string) {
 		setText(value);
 		if (value) e.drafts.set(a.id, value);
@@ -224,148 +234,175 @@ export function Chat({
 			className={floating ? "chat floating pip" : "chat full"}
 			aria-label={`Chat with ${a.name}`}
 		>
-			<div className="chat-head">
-				<button type="button" title="Edit agent" onClick={() => editing(!edit)}>
-					<Avatar seed={a.avatar} size={28} />
-					<strong>{a.name}</strong>
-					<small>{a.trainer ? "Trainer" : "Designer"}</small>
-				</button>
-				<div className="spacer" />
-				<IconButton
-					icon={floating ? Maximize2 : PictureInPicture2}
-					label={floating ? "Open chat tab" : "Float over canvas"}
-					onClick={() => e.openAgent(a.id, !floating)}
-				/>
-				<IconButton
-					icon={X}
-					label="Return to canvas"
-					onClick={() => e.openAgent()}
-				/>
-			</div>
-			{edit ? (
-				<Profile a={a} finish={() => editing(false)} />
-			) : (
-				<>
-					<div
-						className="thread"
-						ref={scroll}
-						onScroll={(ev) => {
-							const t = ev.currentTarget;
-							follow.current =
-								t.scrollHeight - t.clientHeight - t.scrollTop < 42;
-						}}
+			<div className="chat-body">
+				<div className="chat-head">
+					<button
+						type="button"
+						title="Edit agent"
+						onClick={() => editing(!edit)}
 					>
-						{!a.notes.length ? (
-							<div className="conversation-start">
-								<Avatar seed={a.avatar} size={floating ? 50 : 80} />
-								<h2>
-									{a.trainer ? "What should I learn?" : "What are we making?"}
-								</h2>
-								<p>
-									{a.trainer
-										? "Select a design and describe what you’d change. I’ll update the guide and check a fresh design."
-										: "Describe a new design or select something on the canvas to change."}
-								</p>
-							</div>
-						) : (
-							<div className="messages">
-								{a.notes.map((note, i) => (
-									<Message
-										key={`${a.id}.${i}`}
-										agent={a}
-										index={i}
-										note={note}
-									/>
+						<Avatar seed={a.avatar} size={28} agent={a.id} />
+						<strong>{a.name}</strong>
+						<small>{a.trainer ? "Trainer" : "Designer"}</small>
+					</button>
+					<div className="spacer" />
+					<select
+						className="model-picker"
+						aria-label="Agent model"
+						value={model.provider === "cloud" ? model.model : "local"}
+						onChange={(ev) =>
+							e.edit({
+								op: "configure",
+								agent: a.id,
+								model: { provider: "cloud", model: ev.target.value },
+							})
+						}
+					>
+						<optgroup label="Cloud">
+							{models
+								.filter((m) => !m.legacy || m.id === model.model)
+								.map(({ id, name: title }) => (
+									<option value={id} key={id}>
+										{title}
+									</option>
 								))}
-							</div>
-						)}
-					</div>
-					<form
-						className="composer"
-						onSubmit={(ev) => {
-							ev.preventDefault();
-							if (e.prompt(a.id, text, undefined, send)) {
-								follow.current = true;
-								write("");
-							}
-						}}
-					>
-						{info && <p className="subtle">{info}</p>}
-						<div className="compose-box">
-							<div
-								className="context-chip"
-								title={s.primary ? "Selected layer" : "Current page"}
-							>
-								{s.primary ? (
-									<Layers size={14} aria-label="Layer" />
-								) : (
-									<PageIcon size={14} aria-label="Page" />
-								)}
-								<span>{s.primary?.name ?? s.currentPage.name}</span>
-							</div>
-							<textarea
-								aria-label={`Message ${a.name}`}
-								rows={floating ? 2 : 3}
-								placeholder={
-									a.trainer ? "Give feedback…" : `Message ${a.name}…`
-								}
-								value={text}
-								onChange={(ev) => write(ev.target.value)}
-								onKeyDown={(ev) => {
-									if (
-										ev.key === "Enter" &&
-										!ev.shiftKey &&
-										!ev.nativeEvent.isComposing &&
-										window.innerWidth >= 860
-									) {
-										ev.preventDefault();
-										ev.currentTarget.form?.requestSubmit();
-									}
-								}}
-							/>
-							<div className="compose-actions">
-								<select
-									aria-label="Agent model"
-									value={model.provider === "cloud" ? model.model : "local"}
-									onChange={(ev) =>
-										e.edit({
-											op: "configure",
-											agent: a.id,
-											model: { provider: "cloud", model: ev.target.value },
-										})
-									}
-								>
-									<optgroup label="Cloud">
-										{models
-											.filter((m) => !m.legacy || m.id === model.model)
-											.map(({ id, name: title }) => (
-												<option value={id} key={id}>
-													{title}
-												</option>
-											))}
-									</optgroup>
-									<optgroup label="ChatGPT subscription · Mac">
-										<option value="local" disabled>
-											{model.provider === "chatgpt"
-												? model.model
-												: "Choose in the Mac app"}
-										</option>
-									</optgroup>
-								</select>
-								<div className="spacer" />
-								<button
-									type="submit"
-									className="accent"
-									disabled={!text.trim()}
-									aria-label={send ? "Send message" : "Save note"}
-								>
-									{send ? <ArrowUp size={19} /> : "Save note"}
-								</button>
-							</div>
+						</optgroup>
+						<optgroup label="ChatGPT subscription · Mac">
+							<option value="local" disabled>
+								{model.provider === "chatgpt"
+									? model.model
+									: "Choose in the Mac app"}
+							</option>
+						</optgroup>
+					</select>
+					{!floating && (
+						<IconButton
+							icon={PanelRight}
+							active={summary}
+							label="Toggle summary"
+							onClick={() => toggle(!summary)}
+						/>
+					)}
+					<IconButton
+						icon={floating ? Maximize2 : PictureInPicture2}
+						label={floating ? "Open chat tab" : "Float over canvas"}
+						onClick={() => e.openAgent(a.id, !floating)}
+					/>
+					<IconButton
+						icon={X}
+						label="Return to canvas"
+						onClick={() => e.openAgent()}
+					/>
+				</div>
+				{edit ? (
+					<Profile a={a} finish={() => editing(false)} />
+				) : (
+					<>
+						<div
+							className="thread"
+							ref={scroll}
+							onScroll={(ev) => {
+								const t = ev.currentTarget;
+								follow.current =
+									t.scrollHeight - t.clientHeight - t.scrollTop < 42;
+							}}
+						>
+							{!a.notes.length ? (
+								<div className="conversation-start">
+									<Avatar
+										seed={a.avatar}
+										size={floating ? 62 : 112}
+										agent={a.id}
+									/>
+									<h2>
+										{a.trainer ? "What should I learn?" : "What are we making?"}
+									</h2>
+									<p>
+										{a.trainer
+											? "Select a design and describe what you’d change. I’ll update the guide and check a fresh design."
+											: "Describe a new design or select something on the canvas to change."}
+									</p>
+								</div>
+							) : (
+								<div className="messages">
+									{a.notes.map((note, i) => (
+										<Message
+											key={`${a.id}.${i}`}
+											agent={a}
+											index={i}
+											note={note}
+										/>
+									))}
+								</div>
+							)}
 						</div>
-					</form>
-				</>
-			)}
+						<form
+							className="composer"
+							onSubmit={(ev) => {
+								ev.preventDefault();
+								if (e.prompt(a.id, text, undefined, send)) {
+									follow.current = true;
+									write("");
+								}
+							}}
+						>
+							{info && <p className="subtle">{info}</p>}
+							<div className="compose-box">
+								<textarea
+									ref={composer}
+									aria-label={`Message ${a.name}`}
+									rows={floating ? 2 : 3}
+									placeholder={
+										a.trainer ? "Give feedback…" : `Message ${a.name}…`
+									}
+									value={text}
+									onChange={(ev) => write(ev.target.value)}
+									onKeyDown={(ev) => {
+										if (
+											ev.key === "Enter" &&
+											!ev.shiftKey &&
+											!ev.nativeEvent.isComposing &&
+											window.innerWidth >= 860
+										) {
+											ev.preventDefault();
+											ev.currentTarget.form?.requestSubmit();
+										}
+									}}
+								/>
+								<div className="compose-actions">
+									<fieldset className="role-picker" aria-label="Agent mode">
+										{([false, true] as const).map((trainer) => (
+											<IconButton
+												key={String(trainer)}
+												label={trainer ? "Trainer" : "Designer"}
+												icon={trainer ? GraduationCap : PenTool}
+												active={a.trainer === trainer}
+												onClick={() => {
+													if (a.trainer !== trainer)
+														e.edit({ op: "configure", agent: a.id, trainer });
+													composer.current?.focus();
+												}}
+											/>
+										))}
+									</fieldset>
+									<div className="spacer" />
+									<Reference />
+									<button
+										type="submit"
+										className="accent"
+										title={send ? "Send message" : "Save note"}
+										disabled={!text.trim()}
+										aria-label={send ? "Send message" : "Save note"}
+									>
+										<ArrowUp size={19} />
+									</button>
+								</div>
+							</div>
+						</form>
+					</>
+				)}
+			</div>
+			{!floating && summary && <ChatSummary close={() => toggle(false)} />}
 		</section>
 	);
 }

@@ -386,6 +386,19 @@ export class Editor {
 		});
 		this.fit(!!selection.length);
 	}
+	setReference(id: number) {
+		const target = this.data.index.get(id);
+		if (!target) return;
+		const page = target.page;
+		this.ui({
+			page,
+			view: this.page === page ? this.data.view : this.render(this.doc, page),
+			selection: page === id ? [] : [id],
+			tool: "select",
+			side: undefined,
+		});
+		this.fit(page !== id);
+	}
 	focus(id: number) {
 		const entry = this.data.index.get(id);
 		if (!entry) return;

@@ -67,7 +67,7 @@ export function Header() {
 								aria-label={`Open ${agent.name}`}
 								onClick={() => e.openAgent(agent.id)}
 							>
-								<Avatar seed={agent.avatar} size={23} />
+								<Avatar seed={agent.avatar} size={23} agent={agent.id} />
 								<span>{agent.name}</span>
 							</button>
 							<IconButton

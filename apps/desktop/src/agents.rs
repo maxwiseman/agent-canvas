@@ -1,50 +1,13 @@
 //! The tab and canvas popover share one project conversation.
 use crate::{
-    commands::Command,
     fields::{self, Field},
     icons as i,
     state::Studio,
     theme::*,
 };
 use canvas_core::{Agent, Edit, Id, Note, Point};
-use rune::{
-    Color, El, ScrollSpec, Shape, TextEdit, TextStyle, Tx, canvas, col, el, icon, row, text_input,
-};
-use std::f32::consts::TAU;
+use rune::{Color, El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text_input};
 
-pub fn avatar(seed: u32, size: f32) -> El {
-    let palette = [
-        0x39D3AB, 0xFFA64D, 0x9189FF, 0xFF7594, 0x56B8FF, 0xC4D84B, 0xDA85EE, 0xFC7855,
-    ];
-    let hue = palette[seed as usize % palette.len()];
-    let petals = 5. + (seed % 5) as f32;
-    let phase = seed as f32 * 0.94;
-    let points = (0..100)
-        .map(|index| {
-            let t = TAU * index as f32 / 100.;
-            let r = 0.435 + 0.042 * (petals * t + phase).cos() + 0.018 * (3. * t - phase).sin();
-            [(0.5 + r * t.cos()) * size, (0.5 + r * t.sin()) * size]
-        })
-        .collect::<Vec<_>>();
-    let mut art = canvas(Shape::new().fill(points, rgb(hue))).size(size, size);
-    for j in [0., 1.] {
-        let w = size * 0.175;
-        let h = w * 1.45;
-        let eye = el()
-            .size(w, h)
-            .absolute(size * (0.29 + j * 0.225), size * 0.345)
-            .radius(w * 0.5)
-            .fill(Color::WHITE)
-            .child(
-                el().size(w * 0.57, h * 0.62)
-                    .absolute(w * (0.2 + phase.sin() * 0.14), h * 0.23)
-                    .radius(w * 0.4)
-                    .fill(rgb(0x171722)),
-            );
-        art = art.child(eye);
-    }
-    art.a11y_hidden()
-}
 impl Studio {
     pub fn pin(&mut self, id: Id, tx: &mut Tx) {
         self.set_tab(None, tx);
@@ -97,10 +60,15 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
     let Some(bot) = s.bots.iter().find(|b| b.id == id) else {
         return el();
     };
+    let side = if !pip && s.summary {
+        (size.x * 0.215).clamp(230., 304.)
+    } else {
+        0.
+    };
     let w = if pip {
         (size.x - 28.).min(343.)
     } else {
-        size.x.min(748.)
+        (size.x - side).min(748.)
     };
     let h = if pip {
         (size.y - 118.).min(432.)
@@ -126,7 +94,13 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                     scene.apply(Edit::SetAvatar { id, seed })
                 })
             })
-            .child(avatar(agent.avatar, 29.)),
+            .child(crate::avatar::agent(
+                s,
+                t,
+                agent,
+                29.,
+                !agent.notes.is_empty(),
+            )),
     );
     if s.editing(Field::AgentName(id)) {
         header = header.child(fields::field(s, t, "agent-name", Field::AgentName(id)));
@@ -138,7 +112,7 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                     .center_y()
                     .radius(6.)
                     .hover(t.hover)
-                    .px(4.)
+                    .px(8.)
                     .shrink()
                     .min_w(0.)
                     .on_press(move |s: &mut Studio, tx: &mut Tx| {
@@ -162,12 +136,12 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
         header = header
             .child(
                 t.button("expand-agent", "Open tab", &i::EXPAND)
-                    .size(23., 24.)
+                    .size(24., 24.)
                     .on_press(move |s: &mut Studio, tx: &mut Tx| s.set_tab(Some(id), tx)),
             )
             .child(
                 t.button("unpin-agent", "Dismiss", &i::CLOSE)
-                    .size(23., 24.)
+                    .size(24., 24.)
                     .on_press(|s: &mut Studio| s.pinned = None),
             );
     } else {
@@ -176,20 +150,7 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                 .on_press(move |s: &mut Studio, tx: &mut Tx| s.pin(id, tx)),
         );
     }
-    body = body.child(header).child(el().w_full().center().child(
-        el().w(if pip { w - 28. } else { 272. }).child(segments(
-            t,
-            "agent-role",
-            &["Designer", "Trainer"],
-            usize::from(agent.trainer),
-            move |s, j, _| {
-                s.edit("Change role", |scene| {
-                    scene.doc.agent_mut(id)?.trainer = j == 1;
-                    Ok(())
-                })
-            },
-        )),
-    ));
+    body = body.child(header);
     if agent.notes.is_empty() {
         body = body.child(empty(s, t, agent, pip, h, connected));
     } else {
@@ -294,9 +255,24 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                 );
             } else if s.cloud.queued(id, index) {
                 bubble = bubble.child(
-                    label(s.cloud.progress(id, index), 13., 450., t.dim)
+                    row()
                         .w_full()
-                        .wrap(),
+                        .center_y()
+                        .gap(10.)
+                        .child(crate::avatar::agent(
+                            s,
+                            t,
+                            agent,
+                            if pip { 32. } else { 46. },
+                            false,
+                        ))
+                        .child(
+                            label(s.cloud.progress(id, index), 13., 450., t.dim)
+                                .w(0.)
+                                .grow(1.)
+                                .min_w(0.)
+                                .wrap(),
+                        ),
                 );
             } else if note
                 .pin
@@ -354,45 +330,13 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
     } else {
         "Send to agent"
     };
-    let mut tools = row()
+    let tools = row()
         .w_full()
-        .gap(5.)
+        .gap(if pip { 10. } else { 14. })
         .center_y()
-        .child(
-            t.button("agent-guide", "Project design guide", &i::BOOK)
-                .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Guide, tx)),
-        )
-        .child(
-            t.button(
-                "agent-rules",
-                "Show brand checks on the canvas",
-                &i::CHECKLIST,
-            )
-            .on_press(move |s: &mut Studio, tx: &mut Tx| {
-                s.pin(id, tx);
-                s.inspector = true;
-                s.checks = true;
-            }),
-        )
-        .child(spacer());
-    let (context, glyph, kind) = match s.scene().primary() {
-        Some(layer) => (layer, &i::LAYERS, "Layer"),
-        None => (s.page(), &i::PAGE, "Page"),
-    };
-    let description = format!("{kind} · {}", context.name);
-    tools = tools
-        .child(
-            row()
-                .key("agent-context")
-                .center_y()
-                .gap(4.)
-                .shrink()
-                .min_w(0.)
-                .help(description.clone())
-                .label(description)
-                .child(icon(glyph, 14.).color(t.dim))
-                .child(t.caption(&context.name).shrink().min_w(0.).truncate()),
-        )
+        .child(role_picker(agent, t))
+        .child(spacer())
+        .child(crate::summary::picker(s, t, pip))
         .child(
             el().key("save-note")
                 .size(28., 28.)
@@ -407,7 +351,7 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                 .label(submit)
                 .help(submit)
                 .on_press(move |s: &mut Studio, tx: &mut Tx| s.note(id, tx))
-                .child(icon(if connected { &i::SEND } else { &i::PLUS }, 15.).color(Color::WHITE)),
+                .child(icon(&i::SEND, 15.).color(Color::WHITE)),
         );
     let composer = col()
         .w_full()
@@ -442,11 +386,12 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
             .border(1., t.edge)
             .shadow(5., 24., Color::BLACK.alpha(0.16))
     } else {
-        el().key("agent-view")
+        row()
+            .key("agent-view")
             .size(size.x, size.y)
-            .center()
             .fill(t.panel)
-            .child(body)
+            .child(el().grow(1.).min_w(0.).h_full().center().child(body))
+            .children(s.summary.then(|| crate::summary::sidebar(s, t, side, h)))
     }
 }
 
@@ -473,7 +418,13 @@ fn empty(s: &Studio, t: Theme, a: &Agent, pip: bool, h: f32, connected: bool) ->
         .center()
         .gap(if pip { 6. } else { 13. });
     if !pip || h > 390. {
-        content = content.child(avatar(a.avatar, if pip { 48. } else { 86. }));
+        content = content.child(crate::avatar::agent(
+            s,
+            t,
+            a,
+            if pip { 62. } else { 113. },
+            true,
+        ));
     }
     if !pip || h > 350. {
         content = content.child(label(
@@ -509,4 +460,47 @@ fn empty(s: &Studio, t: Theme, a: &Agent, pip: bool, h: f32, connected: bool) ->
         )
         .wrap(),
     )
+}
+fn role_picker(agent: &Agent, t: Theme) -> El {
+    let id = agent.id;
+    const ROW: RoundedRow = RoundedRow::new(32., 10.);
+    const SIDE: f32 = 28.;
+    let mut modes = ROW
+        .row()
+        .key("agent-role")
+        .label("Agent mode")
+        .role("group")
+        .px(ROW.inset(SIDE))
+        .gap(2.)
+        .fill(t.canvas);
+    for (trainer, name, glyph) in [(false, "Designer", &i::PEN), (true, "Trainer", &i::TRAINER)] {
+        let selected = agent.trainer == trainer;
+        let mut slot = ROW
+            .square(el(), SIDE)
+            .key(format!("mode-{name}"))
+            .role("button")
+            .label(name)
+            .help(name)
+            .checked(selected)
+            .focusable(true)
+            .center()
+            .child(icon(glyph, 16.).color(if selected { t.text } else { t.dim }));
+        if selected {
+            slot = slot
+                .fill(if t.dark { t.down } else { t.panel })
+                .border(0.7, t.line)
+        } else {
+            slot = slot.hover(t.hover)
+        }
+        modes = modes.child(slot.on_press(move |s: &mut Studio, tx: &mut Tx| {
+            if !selected {
+                s.edit("Change role", |scene| {
+                    scene.doc.agent_mut(id)?.trainer = trainer;
+                    Ok(())
+                });
+            }
+            tx.focus_when_shown("agent-brief", false);
+        }));
+    }
+    modes
 }

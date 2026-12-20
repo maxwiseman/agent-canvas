@@ -1,10 +1,10 @@
 use crate::{
     icons as i,
     state::{Studio, Tool},
-    theme::{Theme, label},
+    theme::{RoundedRow, Theme, label},
 };
 use canvas_core::Point;
-use rune::{Color, El, Icon, Tx, el, icon, row};
+use rune::{Color, El, Icon, Tx, el, icon};
 
 impl Tool {
     pub fn info(self) -> (&'static str, &'static Icon) {
@@ -26,12 +26,11 @@ impl Tool {
         }
     }
 }
-fn floating(t: Theme) -> El {
-    row()
+fn floating(t: Theme, shape: RoundedRow) -> El {
+    shape
+        .row()
         .fill(t.panel)
         .border(1., t.line)
-        .continuous_corners()
-        .radius(14.)
         .center()
         .shadow(3., 13., Color::BLACK.alpha(0.13))
         .shadow(1., 2., Color::BLACK.alpha(0.06))
@@ -58,7 +57,7 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
     ];
     const INSET: f32 = 6.;
     const CORNER: f32 = 16.;
-    const MORE: f32 = 16.;
+    const MORE: f32 = 18.;
     const DIVIDER: f32 = 6.;
     const GAP: f32 = 1.;
     let side = if size.x < 445. { 33. } else { 36. };
@@ -70,12 +69,12 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
     let gaps = tools + menus; // One divider, one fewer gap than children.
     let width = tools * side + menus * MORE + DIVIDER + gaps * GAP + 2. * INSET;
     let height = side + 2. * INSET;
-    let mut bar = floating(t)
+    let shape = RoundedRow::new(height, CORNER);
+    let mut bar = floating(t, shape)
         .key("tools")
         .role("toolbar")
         .label("Drawing tools")
-        .size(width, height)
-        .radius(CORNER)
+        .w(width)
         .gap(GAP)
         .absolute(((size.x - width) * 0.5).round(), size.y - height - 20.);
     for (tool, options) in buttons {
@@ -89,24 +88,21 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
             bar = bar
                 .child(el().size(DIVIDER, 22.).center().child(t.divider()))
                 .child(
-                    t.button("tool-image", "Place image   ⇧⌘K", &i::IMAGE)
-                        .size(side, side)
-                        .radius(CORNER - INSET)
-                        .continuous_corners()
+                    shape
+                        .square(t.button("tool-image", "Place image   ⇧⌘K", &i::IMAGE), side)
                         .on_press(Studio::place_images),
                 );
         }
         bar = bar.child(
-            el().key(format!("tool-{tool:?}"))
+            shape
+                .square(el(), side)
+                .key(format!("tool-{tool:?}"))
                 .role("button")
                 .label(title)
                 .help(title)
                 .focusable(true)
                 .checked(selected)
-                .size(side, side)
                 .center()
-                .radius(CORNER - INSET)
-                .continuous_corners()
                 .fill(if selected {
                     t.accent
                 } else {
@@ -128,10 +124,17 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
                     .label("More tools")
                     .size(MORE, side)
                     .center()
-                    .radius(6.)
-                    .hover(t.hover)
+                    .hover_group()
                     .focusable(true)
-                    .child(icon(&i::DOWN, 12.).color(t.dim))
+                    .child(
+                        el().key(format!("highlight-{key}"))
+                            .size(MORE, MORE)
+                            .center()
+                            .radius(5.)
+                            .continuous_corners()
+                            .group_fill(t.hover)
+                            .child(icon(&i::DOWN, 12.).color(t.dim)),
+                    )
                     .on_press(move |_: &mut Studio, tx: &mut Tx| {
                         let mut menu = rune::PopupMenu::new();
                         for (j, choice) in options.iter().enumerate() {
@@ -156,13 +159,16 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
 }
 pub fn zoom(_s: &Studio, t: Theme, size: Point, zoom: f32) -> El {
     let y = if size.x < 630. { 15. } else { size.y - 60. };
-    floating(t)
+    const ROW: RoundedRow = RoundedRow::new(32., 10.);
+    const SIDE: f32 = 26.;
+    const LABEL: f32 = 56.;
+    const WIDTH: f32 = (SIDE + ROW.inset(SIDE)) * 2. + LABEL;
+    floating(t, ROW)
         .key("zoom")
-        .size(114., 32.)
-        .radius(10.)
-        .absolute(size.x - 130., y)
+        .w(WIDTH)
+        .absolute(size.x - WIDTH - 16., y)
         .child(
-            t.button("zoom-out", "Zoom out", &i::MINUS)
+            ROW.square(t.button("zoom-out", "Zoom out", &i::MINUS), SIDE)
                 .on_press(|s: &mut Studio| s.zoom(0.8, None)),
         )
         .child(
@@ -170,15 +176,16 @@ pub fn zoom(_s: &Studio, t: Theme, size: Point, zoom: f32) -> El {
                 .role("button")
                 .label("Zoom to fit")
                 .help("Zoom to fit")
-                .size(53., 26.)
+                .size(LABEL, SIDE)
                 .center()
-                .radius(6.)
+                .radius(ROW.inner_radius(SIDE))
+                .continuous_corners()
                 .hover(t.hover)
                 .on_press(|s: &mut Studio| s.fit(false))
                 .child(label(format!("{:.0}%", zoom * 100.), 12., 550., t.text)),
         )
         .child(
-            t.button("zoom-in", "Zoom in", &i::PLUS)
+            ROW.square(t.button("zoom-in", "Zoom in", &i::PLUS), SIDE)
                 .on_press(|s: &mut Studio| s.zoom(1.25, None)),
         )
 }

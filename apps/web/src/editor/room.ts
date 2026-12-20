@@ -1,3 +1,4 @@
+import { action, type Mood } from "./activity";
 import { diff, merge, patch } from "./engine";
 import { api, Problem } from "./io";
 import type { CanvasDoc, Change, Engine, Head, Remote, Run } from "./types";
@@ -48,19 +49,17 @@ export class StreamText {
 	next = 0;
 	text = "";
 	label = "";
+	mood?: Mood;
 	accept(sequence: number, chunk: Chunk) {
 		if (sequence < this.next) return;
 		this.next = sequence + 1;
-		if (chunk.type === "text-delta" && this.text.length < 32_768)
+		if (chunk.type === "text-delta" && this.text.length < 32_768) {
 			this.text += chunk.delta ?? "";
+			this.mood = "reply";
+		}
 		if (chunk.type === "data-activity") {
 			if (chunk.data?.reset) this.text = "";
-			this.label =
-				chunk.data?.phase === "trial"
-					? "Testing a fresh design…"
-					: chunk.data?.phase === "trainer"
-						? "Reviewing your guide…"
-						: "Designing…";
+			[this.mood, this.label] = action(chunk.data?.tool, chunk.data?.phase);
 		}
 	}
 }
@@ -557,7 +556,15 @@ export class Room {
 					: r?.phase === "trainer"
 						? "Reviewing your guide…"
 						: "Designing…");
-		return { status, progress };
+		const mood: Mood =
+			status === "starting"
+				? "inspect"
+				: status === "running"
+					? (live?.mood ?? action(undefined, r?.phase)[0])
+					: status === "failed" || status === "conflict"
+						? "paused"
+						: "idle";
+		return { status, progress, mood };
 	}
 	async agent(agentId: number, note: number) {
 		const key = `${agentId}.${note}`;

@@ -56,6 +56,35 @@ impl Connection {
 }
 
 impl Cloud {
+    pub fn visible_window(&self) -> bool {
+        self.live.focused && !self.live.hidden
+    }
+    pub fn mood(&self, a: &canvas_core::Agent) -> crate::avatar::Mood {
+        use crate::avatar::Mood;
+        if self.running.is_some_and(|key| key.0 == a.id) {
+            return self.local_mood;
+        }
+        if let Some(run) = self
+            .runs
+            .iter()
+            .find(|r| r.pending() && r.key().is_some_and(|key| key.0 == a.id))
+        {
+            return self
+                .previews
+                .get(&run.id)
+                .map_or_else(|| Mood::during(None, Some(&run.phase)), |p| p.mood);
+        }
+        if self.queue.iter().any(|p| p.agent == a.id) {
+            return Mood::Inspect;
+        }
+        if let Some((i, note)) = a.notes.iter().enumerate().next_back()
+            && note.answer.is_none()
+            && self.agent_error(a.id, i).is_some()
+        {
+            return Mood::Paused;
+        }
+        Mood::Idle
+    }
     pub fn progress(&self, id: u64, index: usize) -> &str {
         if self.running == Some((id, index)) {
             return if self.local_text.is_empty() {
@@ -101,6 +130,9 @@ impl Cloud {
 impl Studio {
     pub fn cloud_event(&mut self, event: &rune::WindowEvent, _: &mut Tx) -> bool {
         use rune::WindowEvent::*;
+        if self.active.is_some() || self.pinned.is_some() {
+            self.gaze.event(event);
+        }
         let live = &mut self.cloud.live;
         match event {
             Focused(focused) => live.focused = *focused,

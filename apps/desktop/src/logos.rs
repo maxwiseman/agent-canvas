@@ -246,8 +246,13 @@ pub fn editor(s: &Studio, t: Theme, d: &Draft) -> El {
     )
 }
 
+const ROW: RoundedRow = RoundedRow::new(40., 13.);
+const TILE: f32 = 32.;
+const ACTION: f32 = 24.;
+
 fn preview(s: &Studio, t: Theme, n: &Layer) -> El {
-    let zoom = (33. / n.bounds.w).min(24. / n.bounds.h);
+    let bounds = n.visual_bounds();
+    let zoom = (TILE - 6.) / bounds.w.max(bounds.h).max(1.);
     let painter = Painter {
         doc: s.doc(),
         images: &s.images,
@@ -257,16 +262,16 @@ fn preview(s: &Studio, t: Theme, n: &Layer) -> El {
         flat: true,
         folds: false,
     };
-    let origin = Point::new(21., 16.) - n.bounds.center() * zoom;
+    let origin = Point::new(TILE * 0.5, TILE * 0.5) - bounds.center() * zoom;
     let mut bright = false;
     n.visit(&mut |v| {
         if let Some(ink) = v.fill {
             bright |= canvas_core::lint::contrast(s.doc().rgb(ink), 0xffffff) < 1.5;
         }
     });
-    el().size(42., 32.)
-        .radius(6.)
-        .clip_rounded(6.)
+    ROW.square(el(), TILE)
+        .key(format!("logo-preview-{}", n.id))
+        .clip_rounded(ROW.inner_radius(TILE))
         .fill(if bright {
             rgb(0x43444e)
         } else if t.dark {
@@ -300,13 +305,12 @@ pub fn assets(s: &Studio, t: Theme) -> El {
             let source = v.source;
             if let Some(n) = s.doc().get(source) {
                 family = family.child(
-                    row()
+                    ROW.row()
                         .key(format!("logo-{source}"))
-                        .h(39.)
                         .w_full()
-                        .center_y()
+                        .pl(ROW.inset(TILE))
+                        .pr(ROW.inset(ACTION))
                         .gap(6.)
-                        .radius(7.)
                         .hover(t.hover)
                         .role("button")
                         .label(&v.name)
@@ -321,19 +325,27 @@ pub fn assets(s: &Studio, t: Theme) -> El {
                         )
                         .child(spacer())
                         .child(
-                            t.button(format!("edit-logo-{source}"), "Edit variant", &i::ELLIPSIS)
-                                .size(20., 24.)
-                                .on_press(move |s: &mut Studio, tx: &mut Tx| {
-                                    s.begin_logo(Some(source), tx)
-                                }),
+                            ROW.square(
+                                t.button(
+                                    format!("edit-logo-{source}"),
+                                    "Edit variant",
+                                    &i::ELLIPSIS,
+                                ),
+                                ACTION,
+                            )
+                            .on_press(
+                                move |s: &mut Studio, tx: &mut Tx| s.begin_logo(Some(source), tx),
+                            ),
                         )
                         .child(
-                            t.button(
-                                format!("insert-logo-{source}"),
-                                "Place linked logo",
-                                &i::PLUS,
+                            ROW.square(
+                                t.button(
+                                    format!("insert-logo-{source}"),
+                                    "Place linked logo",
+                                    &i::PLUS,
+                                ),
+                                ACTION,
                             )
-                            .size(22., 24.)
                             .on_press(move |s: &mut Studio| s.place_logo(source)),
                         ),
                 );

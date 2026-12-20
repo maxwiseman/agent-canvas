@@ -8,16 +8,8 @@ import {
 import { type Canvas, CanvasError, type Engine } from "./canvas";
 import { getNote, guide, prompt } from "./context";
 import { instructions } from "./instructions";
+import { defaultModel, prices as hosted } from "./models";
 import { designTools, type Submission } from "./tools";
-
-// Per-million-token rates used for a conservative, per-phase stop condition.
-// The provider's bill is authoritative. We don't count cached-input discounts.
-const hosted = new Map<string, [number, number]>([
-	["openai/gpt-5-mini", [0.25, 2]],
-	["openai/gpt-5.4-mini", [0.75, 4.5]],
-	["google/gemini-3.5-flash", [1.5, 9]],
-	["anthropic/claude-sonnet-4.6", [3, 15]],
-]);
 
 export type Phase = "designer" | "trainer" | "trial";
 export type Run = {
@@ -51,7 +43,7 @@ export function startRun(
 	local: boolean,
 ): Run {
 	const { agent, note } = getNote(doc, String(agentId), noteIndex);
-	const model = agent.model?.model ?? "openai/gpt-5-mini";
+	const model = agent.model?.model ?? defaultModel;
 	if (local !== (agent.model?.provider === "chatgpt"))
 		throw new CanvasError("This model runs on the other host.");
 	if (!local && !hosted.has(model))

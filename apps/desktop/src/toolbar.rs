@@ -56,15 +56,28 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
         (Tool::Hand, &[]),
         (Tool::Comment, &[]),
     ];
-    let w = if size.x < 445. { 33. } else { 37. };
-    let width = 8. * w + 3. * 17. + 22.;
+    const INSET: f32 = 6.;
+    const CORNER: f32 = 16.;
+    const MORE: f32 = 16.;
+    const DIVIDER: f32 = 6.;
+    const GAP: f32 = 1.;
+    let side = if size.x < 445. { 33. } else { 36. };
+    let menus = buttons
+        .iter()
+        .filter(|(_, options)| !options.is_empty())
+        .count() as f32;
+    let tools = (buttons.len() + 1) as f32; // The image picker is a separate action.
+    let gaps = tools + menus; // One divider, one fewer gap than children.
+    let width = tools * side + menus * MORE + DIVIDER + gaps * GAP + 2. * INSET;
+    let height = side + 2. * INSET;
     let mut bar = floating(t)
         .key("tools")
         .role("toolbar")
         .label("Drawing tools")
-        .size(width, 48.)
-        .gap(1.)
-        .absolute((size.x - width) * 0.5, size.y - 68.);
+        .size(width, height)
+        .radius(CORNER)
+        .gap(GAP)
+        .absolute(((size.x - width) * 0.5).round(), size.y - height - 20.);
     for (tool, options) in buttons {
         let (title, glyph) = tool.info();
         let selected = if s.space {
@@ -74,10 +87,12 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
         };
         if tool == Tool::Hand {
             bar = bar
-                .child(el().size(6., 22.).center().child(t.divider()))
+                .child(el().size(DIVIDER, 22.).center().child(t.divider()))
                 .child(
                     t.button("tool-image", "Place image   ⇧⌘K", &i::IMAGE)
-                        .size(w, 36.)
+                        .size(side, side)
+                        .radius(CORNER - INSET)
+                        .continuous_corners()
                         .on_press(Studio::place_images),
                 );
         }
@@ -88,9 +103,9 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
                 .help(title)
                 .focusable(true)
                 .checked(selected)
-                .size(w, 36.)
+                .size(side, side)
                 .center()
-                .radius(9.)
+                .radius(CORNER - INSET)
                 .continuous_corners()
                 .fill(if selected {
                     t.accent
@@ -111,7 +126,7 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
                 el().key(key.clone())
                     .role("button")
                     .label("More tools")
-                    .size(16., 34.)
+                    .size(MORE, side)
                     .center()
                     .radius(6.)
                     .hover(t.hover)

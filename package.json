@@ -27,6 +27,7 @@
   "type": "module",
   "scripts": {
     "dev": "turbo run dev",
+    "models:check": "node scripts/check-models.mjs",
     "engine:build": "sh scripts/engine.sh",
     "desktop:bundle": "sh apps/desktop/macos/bundle.sh",
     "desktop:dev": "bun run runner:build && cargo run --locked -p agent-canvas",

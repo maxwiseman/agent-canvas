@@ -88,6 +88,10 @@ fn main() {
                 s.cloud.settings = true;
             }),
             ("cloud", |s: &mut Studio| s.cloud.visible = true),
+            ("join", |s: &mut Studio| {
+                s.cloud.visible = true;
+                s.cloud.join = true;
+            }),
             ("checks", |s: &mut Studio| s.checks = true),
             ("rule", |s: &mut Studio| {
                 s.rule = Some(checks::Draft::feedback(

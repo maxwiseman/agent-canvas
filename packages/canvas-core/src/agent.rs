@@ -204,6 +204,24 @@ impl Document {
         }
     }
 }
+/// The first entry is the default for new agents. A retired option can
+/// remain available for saved agents without appearing in new pickers.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct HostedModel {
+    pub id: String,
+    pub name: String,
+    pub input: f64,
+    pub output: f64,
+    pub legacy: bool,
+}
+
+pub fn hosted_models() -> &'static [HostedModel] {
+    static CATALOG: std::sync::OnceLock<Vec<HostedModel>> = std::sync::OnceLock::new();
+    CATALOG.get_or_init(|| {
+        serde_json::from_str(include_str!("../models.json")).expect("bundled model catalog")
+    })
+}
+
 /// Only the model preference travels with a project. Host and account
 /// identities, credentials and lists of subscription models stay local.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -220,7 +238,7 @@ pub enum AgentModel {
 impl Default for AgentModel {
     fn default() -> Self {
         Self::Cloud {
-            model: "openai/gpt-5-mini".into(),
+            model: hosted_models()[0].id.clone(),
         }
     }
 }

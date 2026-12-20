@@ -178,6 +178,7 @@ pub fn editor(s: &Studio, t: Theme, d: &Draft) -> El {
             .h(34.)
             .px(9.)
             .single_line()
+            .align_y(rune::Align::Center)
             .radius(8.)
             .color(t.text)
             .fill(t.field)

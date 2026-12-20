@@ -4,6 +4,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { engine } from "../src/canvas";
 import { prompt } from "../src/context";
+import { defaultModel, models } from "../src/models";
 import { advance, startRun } from "../src/runner";
 
 const canvas = engine(
@@ -59,6 +60,20 @@ function step(run, parts, emit = undefined) {
 	});
 	return advance(JSON.parse(JSON.stringify(run)), { canvas, model, emit });
 }
+
+test("new projects, saved models, and published rates agree with the shared catalog", () => {
+	const doc = fixture();
+	const bot = doc.agents[0];
+	expect(bot.model.model).toBe(defaultModel);
+	expect(models[0]?.legacy).toBe(false);
+	expect(new Set(models.map((m) => m.id)).size).toBe(models.length);
+	for (const { id, input, output } of models) {
+		expect(input).toBeGreaterThan(0);
+		expect(output).toBeGreaterThan(0);
+		bot.model = { provider: "cloud", model: id };
+		expect(startRun(doc, bot.id, 0, false).model).toBe(id);
+	}
+});
 
 test("only the requested host is allowed to run a saved model", () => {
 	const doc = fixture();

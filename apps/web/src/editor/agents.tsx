@@ -2,9 +2,11 @@ import {
 	ArrowUp,
 	CircleCheck,
 	History,
+	Layers,
 	Maximize2,
 	MessageSquare,
 	MessagesSquare,
+	File as PageIcon,
 	PictureInPicture2,
 	Shuffle,
 	SquarePen,
@@ -290,10 +292,16 @@ export function Chat({
 					>
 						{info && <p className="subtle">{info}</p>}
 						<div className="compose-box">
-							<div className="context-chip">
-								{s.selection.length > 1
-									? `${s.selection.length} layers`
-									: (s.primary?.name ?? s.currentPage.name)}
+							<div
+								className="context-chip"
+								title={s.primary ? "Selected layer" : "Current page"}
+							>
+								{s.primary ? (
+									<Layers size={14} aria-label="Layer" />
+								) : (
+									<PageIcon size={14} aria-label="Page" />
+								)}
+								<span>{s.primary?.name ?? s.currentPage.name}</span>
 							</div>
 							<textarea
 								aria-label={`Message ${a.name}`}
@@ -328,11 +336,13 @@ export function Chat({
 									}
 								>
 									<optgroup label="Cloud">
-										{models.map(([id, title]) => (
-											<option value={id} key={id}>
-												{title}
-											</option>
-										))}
+										{models
+											.filter((m) => !m.legacy || m.id === model.model)
+											.map(({ id, name: title }) => (
+												<option value={id} key={id}>
+													{title}
+												</option>
+											))}
 									</optgroup>
 									<optgroup label="ChatGPT subscription · Mac">
 										<option value="local" disabled>

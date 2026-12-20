@@ -1,9 +1,3 @@
-pub const HOSTED: &[(&str, &str)] = &[
-    ("openai/gpt-5-mini", "GPT-5 mini"),
-    ("openai/gpt-5.4-mini", "GPT-5.4 mini"),
-    ("google/gemini-3.5-flash", "Gemini 3.5 Flash"),
-    ("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
-];
 use super::{Cloud, Job};
 use crate::{icons as i, state::Studio, theme::*};
 use canvas_core::{Agent, AgentModel, Id};
@@ -19,10 +13,10 @@ impl Cloud {
                 .find(|n| n.slug == model.id())
                 .map_or(model.id(), |n| n.display_name.as_str());
         }
-        HOSTED
+        canvas_core::hosted_models()
             .iter()
-            .find(|(id, _)| *id == model.id())
-            .map_or(model.id(), |(_, name)| *name)
+            .find(|m| m.id == model.id())
+            .map_or(model.id(), |m| m.name.as_str())
     }
 }
 impl Studio {
@@ -33,11 +27,12 @@ impl Studio {
         let current = agent.model.clone();
         let mut menu =
             PopupMenu::new().item(PopupItem::new("hosted", "Cloud models").enabled(false));
-        for (key, label) in HOSTED {
-            menu = menu.item(
-                PopupItem::new(format!("cloud:{key}"), *label)
-                    .checked(!current.local() && current.id() == *key),
-            );
+        for m in canvas_core::hosted_models() {
+            let selected = !current.local() && current.id() == m.id;
+            if !m.legacy || selected {
+                menu =
+                    menu.item(PopupItem::new(format!("cloud:{}", m.id), &m.name).checked(selected));
+            }
         }
         menu = menu
             .separator()

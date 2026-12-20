@@ -404,7 +404,7 @@ pub fn input(s: &Studio, style: TextStyle, fg: Color) -> El {
     if matches!(field, Field::Text(_) | Field::DesignGuide) {
         input = input.return_inserts_newline(true);
     } else {
-        input = input.single_line();
+        input = input.single_line().align_y(rune::Align::Center);
     }
     input
 }

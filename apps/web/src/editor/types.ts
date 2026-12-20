@@ -311,9 +311,4 @@ export const describe = (error: unknown) =>
 	error instanceof Error
 		? error.message
 		: "Something went wrong. Please retry.";
-export const models = [
-	["openai/gpt-5-mini", "GPT-5 mini"],
-	["openai/gpt-5.4-mini", "GPT-5.4 mini"],
-	["google/gemini-3.5-flash", "Gemini 3.5 Flash"],
-	["anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"],
-] as const;
+export { models } from "@agent-canvas/runner/models";

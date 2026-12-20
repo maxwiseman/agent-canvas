@@ -896,12 +896,13 @@ body:has(.studio) > .top {
 	& .toolbar {
 		left: 50%;
 		transform: translateX(-50%);
-		padding: 4px;
+		padding: 5px;
+		border-radius: 16px;
 		gap: 2px;
 		& .icon-button {
 			height: var(--tool);
 			width: var(--tool);
-			border-radius: 9px;
+			border-radius: 10px;
 		}
 		& .icon-button:not(.tool-more) svg {
 			width: calc(var(--tool) * 0.517);
@@ -1227,7 +1228,17 @@ body:has(.studio) > .top {
 		background: var(--panel);
 	}
 	& .context-chip {
-		display: block;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		& svg {
+			flex-shrink: 0;
+		}
+		& span {
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
 		margin: 0 0 5px 3px;
 		color: var(--muted);
 		white-space: nowrap;

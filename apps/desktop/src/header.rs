@@ -192,8 +192,12 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
                     .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Guide, tx)),
             )
             .child(
-                t.button("show-checks", "Design checks", &i::CHECK)
-                    .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Checks, tx)),
+                t.button(
+                    "show-checks",
+                    "Show brand checks on the canvas",
+                    &i::CHECKLIST,
+                )
+                .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Checks, tx)),
             );
     }
     bar

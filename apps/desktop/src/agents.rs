@@ -148,15 +148,13 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
             )
             .child(spacer());
     }
-    let connected = s.cloud.connected() || agent.model.local();
+    let connected = s.cloud.can_run(&agent.model);
     header = header.child(s.model_button(agent, t, pip));
-    if !pip {
+    if !pip && connected {
         let place = if agent.model.local() {
             "This Mac"
-        } else if connected {
-            "Cloud"
         } else {
-            "Local notes"
+            "Cloud"
         };
         header = header.child(label(place, 11.5, 480., t.faint));
     }
@@ -193,7 +191,7 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
         )),
     ));
     if agent.notes.is_empty() {
-        body = body.child(empty(t, agent, pip, h, connected));
+        body = body.child(empty(s, t, agent, pip, h, connected));
     } else {
         let mut history = col()
             .key("notes")
@@ -338,9 +336,12 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
             history = history.child(bubble);
         }
         body = body.child(history);
+        if !connected {
+            body = body.child(connect(s, t, agent));
+        }
     }
     let note = if !connected {
-        "Leave a project note…"
+        "Write a note without sending it to the agent…"
     } else if agent.trainer {
         "Give feedback or ask for a design…"
     } else {
@@ -362,17 +363,36 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                 .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Guide, tx)),
         )
         .child(
-            t.button("agent-rules", "Check designs", &i::CHECK)
-                .on_press(move |s: &mut Studio, tx: &mut Tx| {
-                    s.pin(id, tx);
-                    s.inspector = true;
-                    s.checks = true;
-                }),
+            t.button(
+                "agent-rules",
+                "Show brand checks on the canvas",
+                &i::CHECKLIST,
+            )
+            .on_press(move |s: &mut Studio, tx: &mut Tx| {
+                s.pin(id, tx);
+                s.inspector = true;
+                s.checks = true;
+            }),
         )
         .child(spacer());
-    let context = s.scene().primary().unwrap_or_else(|| s.page());
+    let (context, glyph, kind) = match s.scene().primary() {
+        Some(layer) => (layer, &i::LAYERS, "Layer"),
+        None => (s.page(), &i::PAGE, "Page"),
+    };
+    let description = format!("{kind} · {}", context.name);
     tools = tools
-        .child(t.caption(&context.name).shrink().min_w(0.).truncate())
+        .child(
+            row()
+                .key("agent-context")
+                .center_y()
+                .gap(4.)
+                .shrink()
+                .min_w(0.)
+                .help(description.clone())
+                .label(description)
+                .child(icon(glyph, 14.).color(t.dim))
+                .child(t.caption(&context.name).shrink().min_w(0.).truncate()),
+        )
         .child(
             el().key("save-note")
                 .size(28., 28.)
@@ -387,7 +407,7 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
                 .label(submit)
                 .help(submit)
                 .on_press(move |s: &mut Studio, tx: &mut Tx| s.note(id, tx))
-                .child(icon(&i::SEND, 15.).color(Color::WHITE)),
+                .child(icon(if connected { &i::SEND } else { &i::PLUS }, 15.).color(Color::WHITE)),
         );
     let composer = col()
         .w_full()
@@ -430,7 +450,21 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
     }
 }
 
-fn empty(t: Theme, a: &Agent, pip: bool, h: f32, connected: bool) -> El {
+fn connect(s: &Studio, t: Theme, a: &Agent) -> El {
+    if a.model.local() {
+        return t
+            .action("connect-agent", "Connect ChatGPT", false)
+            .on_press(Studio::settings);
+    }
+    let title = if s.cloud.authenticated() {
+        "Save project to Cloud"
+    } else {
+        "Sign in to Cloud"
+    };
+    t.action("connect-agent", title, false)
+        .on_press(Studio::open_cloud)
+}
+fn empty(s: &Studio, t: Theme, a: &Agent, pip: bool, h: f32, connected: bool) -> El {
     let mut content = col()
         .key("agent-start")
         .grow(1.)
@@ -454,15 +488,14 @@ fn empty(t: Theme, a: &Agent, pip: bool, h: f32, connected: bool) -> El {
         ));
     }
     if !connected {
-        content = content.child(
-            t.action("connect-agent", "Save to Cloud to start designing", false)
-                .on_press(Studio::open_cloud),
-        );
+        content = content.child(connect(s, t, a));
     }
     content.child(
         label(
-            if !connected {
-                "You can still write notes here."
+            if !connected && a.model.local() {
+                "Connect your ChatGPT account in Settings to run this model on your Mac."
+            } else if !connected {
+                "Cloud models need a project saved to Cloud."
             } else if a.trainer {
                 "Select a product and describe what you want the brand guide to capture."
             } else if a.model.local() {

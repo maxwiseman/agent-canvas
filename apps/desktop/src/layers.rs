@@ -80,6 +80,7 @@ pub fn panel(s: &Studio, t: Theme, m: Metrics) -> El {
                         .color(t.text)
                         .placeholder("Find layers", t.faint)
                         .single_line()
+                        .align_y(rune::Align::Center)
                         .on_edit_opt(|s: &mut Studio| s.find.as_mut()),
                 )
                 .child(

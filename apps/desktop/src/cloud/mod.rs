@@ -112,7 +112,7 @@ pub struct Cloud {
     email: TextEdit,
     password: TextEdit,
     invite: TextEdit,
-    join: bool,
+    pub(super) join: bool,
     pub chat: chatgpt::Profile,
 }
 
@@ -152,6 +152,13 @@ impl Cloud {
     }
     pub fn connected(&self) -> bool {
         self.session.is_some() && self.link.is_some()
+    }
+    pub fn can_run(&self, model: &canvas_core::AgentModel) -> bool {
+        if model.local() {
+            self.chat.connected()
+        } else {
+            self.connected()
+        }
     }
     pub fn linked(&self) -> bool {
         self.link.is_some()
@@ -541,9 +548,9 @@ impl Studio {
         let pass = self.cloud.password.text.clone();
         let signup = self.cloud.join;
         let invite = self.cloud.invite.text.trim().to_owned();
-        if !email.contains('@') || pass.len() < 10 {
+        if !email.contains('@') || pass.encode_utf16().count() < 8 {
             self.cloud.error =
-                Some("Use your email and a password of at least 10 characters.".into());
+                Some("Use your email and a password of at least 8 characters.".into());
             return;
         }
         self.cloud.error = None;
@@ -786,7 +793,7 @@ impl Studio {
         let Some(note) = profile.notes.get(index) else {
             return;
         };
-        if !profile.model.local() && !self.cloud.connected() {
+        if !self.cloud.can_run(&profile.model) {
             return;
         }
         let prompt = Prompt {

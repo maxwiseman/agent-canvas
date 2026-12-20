@@ -3,7 +3,7 @@
 
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { parseEnv } from "node:util";
@@ -78,12 +78,25 @@ async function expect(response, status) {
 	}
 	return r;
 }
-async function createUser() {
+async function createUser(boundary = false) {
 	const account = {
 		name: "Canvas API test",
 		email: `ac-test-${randomUUID()}@example.com`,
-		password: randomUUID() + randomUUID(),
+		password: randomBytes(boundary ? 6 : 24).toString("base64url"),
 	};
+	if (boundary) {
+		assert.equal(account.password.length, 8);
+		await expect(
+			request(
+				"/api/auth/sign-up/email",
+				"POST",
+				{ ...account, password: account.password.slice(1) },
+				null,
+				{ "x-canvas-invite": invite },
+			),
+			400,
+		);
+	}
 	const response = await expect(
 		request("/api/auth/sign-up/email", "POST", account, null, {
 			"x-canvas-invite": invite,
@@ -113,7 +126,8 @@ async function test() {
 	);
 	console.log("PASS guest and invite enforcement");
 	stage = "approved invite";
-	const a = await createUser();
+	const a = await createUser(true);
+	console.log("PASS 7-character password rejected, 8 accepted");
 	const b = await createUser();
 	stage = "sign-in";
 	const entered = await expect(

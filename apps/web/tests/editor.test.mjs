@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { models } from "@agent-canvas/runner/models";
 import { Editor } from "../src/editor/editor";
 import { bind, diff } from "../src/editor/engine";
 import { idleMs, StreamText } from "../src/editor/room";
@@ -13,6 +14,12 @@ function client() {
 	const doc = engine(null, { type: "new", sample: true }).document;
 	return new Editor(engine, doc);
 }
+test("WebAssembly returns the same model catalog and default as the cloud", () => {
+	const e = client();
+	expect(e.engine(null, { type: "models" }).models).toEqual(models);
+	expect(e.doc.agents[0].model.model).toBe(models[0].id);
+});
+
 test("sample joins the browser scene, pin moves with its layer and stays out of SVG", () => {
 	const e = client();
 	expect(e.doc.pages.length).toBe(3);

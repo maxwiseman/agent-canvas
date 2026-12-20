@@ -73,8 +73,8 @@ export default function Login() {
 								name="password"
 								type="password"
 								autoComplete={create ? "new-password" : "current-password"}
-								minLength={10}
-								placeholder={create ? "At least 10 characters" : "Password"}
+								minLength={8}
+								placeholder={create ? "At least 8 characters" : "Password"}
 								required
 							/>
 						</label>

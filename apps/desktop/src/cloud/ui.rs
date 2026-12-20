@@ -306,7 +306,7 @@ fn login_input(c: &Cloud, t: Theme, n: u8) -> El {
         1 => (
             "cloud-password",
             if c.join {
-                "Password · 10 or more characters"
+                "Password · 8 or more characters"
             } else {
                 "Password"
             },
@@ -326,6 +326,8 @@ fn login_input(c: &Cloud, t: Theme, n: u8) -> El {
                 .key(key)
                 .w_full()
                 .h(30.)
+                .single_line()
+                .align_y(rune::Align::Center)
                 .label(prompt)
                 .color(t.text)
                 .placeholder(prompt, t.faint)

@@ -21,7 +21,7 @@ export function createAuth(env: AuthConfig, database: Database) {
 			schema: { ...schema, rateLimit },
 		}),
 		trustedOrigins: [env.BETTER_AUTH_URL],
-		emailAndPassword: { enabled: true, minPasswordLength: 10 },
+		emailAndPassword: { enabled: true, minPasswordLength: 8 },
 		rateLimit: {
 			enabled: true,
 			storage: "database",

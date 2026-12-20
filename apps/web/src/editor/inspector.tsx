@@ -244,10 +244,9 @@ export function ExportPanel() {
 	);
 }
 function Position({ n }: { n: Layer }) {
-	const { e } = useEditor();
-	const [ratio, lock] = useState(
-		n.kind.type === "instance" || n.kind.type === "image",
-	);
+	const { e, s } = useEditor();
+	const ratio = s.constrain;
+	const lock = (locked: boolean) => e.ui({ ratio: { id: n.id, locked } });
 	const group = ["frame", "component", "section", "group"].includes(
 		n.kind.type,
 	);

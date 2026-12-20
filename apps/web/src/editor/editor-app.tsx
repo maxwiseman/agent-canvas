@@ -39,6 +39,7 @@ function useShortcuts(e: Editor) {
 					ev.target.isContentEditable)
 			)
 				return;
+			if (e.canvasEditing) return;
 			const cmd = ev.metaKey || ev.ctrlKey;
 			const k = ev.key.toLowerCase();
 			const shift = ev.shiftKey;
@@ -47,6 +48,7 @@ function useShortcuts(e: Editor) {
 				if (s.error) e.ui({ error: "" });
 				else if (s.side) e.ui({ side: undefined });
 				else if (e.active) e.openAgent();
+				else if (e.canvasCommand) e.canvasCommand("escape");
 				else if (s.tool !== "select") e.choose("select");
 				else e.select();
 			} else if (cmd && k === "s") void e.save();
@@ -86,14 +88,14 @@ function useShortcuts(e: Editor) {
 			else if (shift && k === "a" && selected) e.edit({ op: "auto_layout" });
 			else if (k === "tab" && !shift && ev.target === document.body)
 				e.ui({ sidebar: !s.sidebar, inspector: !s.sidebar });
-			else if ((k === "delete" || k === "backspace") && selected)
-				e.edit({ op: "delete" });
 			else if (
+				e.canvasCommand &&
 				k === "enter" &&
-				e.primary?.kind.type === "text" &&
 				!(ev.target instanceof HTMLButtonElement)
 			)
-				e.dialog({ kind: "text", id: e.primary.id });
+				e.canvasCommand("enter");
+			else if (e.canvasCommand && (k === "delete" || k === "backspace"))
+				e.canvasCommand("delete");
 			else if (selected && k.startsWith("arrow")) {
 				const by = shift ? 10 : 1;
 				e.edit(
@@ -109,9 +111,12 @@ function useShortcuts(e: Editor) {
 			} else if ((shift ? more : tools)[k]) e.choose((shift ? more : tools)[k]);
 			else return;
 			ev.preventDefault();
+			// The same Enter must not also insert a newline into a newly focused Rune field.
+			if (ev.target instanceof HTMLCanvasElement && ev.target.id === "rune-art")
+				ev.stopPropagation();
 		}
-		window.addEventListener("keydown", key);
-		return () => window.removeEventListener("keydown", key);
+		window.addEventListener("keydown", key, true);
+		return () => window.removeEventListener("keydown", key, true);
 	}, [e]);
 }
 function Shell() {

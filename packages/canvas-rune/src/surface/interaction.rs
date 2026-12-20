@@ -1,8 +1,4 @@
-use crate::{
-    camera::Camera,
-    fields::Field,
-    state::{Studio, Tool},
-};
+use super::{Camera, Field, Studio, Tool};
 use canvas_core::{
     Contour, Id, Ink, Kind, Layer, Point, Rect, Stroke, Typography, Vertex, fit_contours,
 };
@@ -230,6 +226,7 @@ impl Studio {
         if self.space || self.tool == Tool::Hand {
             return Cursor::Grab;
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if self.eyedrop.is_some() {
             return Cursor::Crosshair;
         }
@@ -269,6 +266,7 @@ impl Studio {
         }
         rects
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn add_preset(&mut self, name: &str, w: f32, h: f32) {
         let origin = if let Some(r) = self.page().content_bounds() {
             Point::new(r.right() + 80., r.y)
@@ -289,7 +287,10 @@ impl Studio {
         let p = Point::new(d.x, d.y);
         if d.phase == Phase::Down {
             self.finish_field(true);
-            self.picker = None;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.picker = None;
+            }
             self.guides.clear();
             self.hover = None;
             self.freeze();
@@ -510,6 +511,7 @@ impl Studio {
             self.drag = Some(Gesture::Pan(c));
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(target) = self.eyedrop.take() {
             if let Some(id) = self.hit(p, true)
                 && let Some(fill) = self.page().get(id).and_then(|n| n.fill)

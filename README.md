@@ -40,7 +40,7 @@ target/release/agent-canvas --render demo target/poster.png --layer 20 --scale 1
 
 [Open Projects](https://agent-canvas.maxw.app/) to create or import a local project in your browser profile. Browser projects autosave to IndexedDB. Clearing website data removes them, so download a portable `.canvas` copy to keep a separate backup. [Sign in](https://agent-canvas.maxw.app/login) to create cloud projects or upload a local copy. The [public demo](https://agent-canvas.maxw.app/demo) keeps edits in the current tab only.
 
-The browser loads the Rust editing engine in WebAssembly. It supports direct selection and resizing, drawing, text, image import, product frames, logo variants, brand rules, agent tabs and pinned feedback. The inspector and layers appear as sheets on smaller screens. Use the title menu for the guide, exports and keyboard shortcuts. On a cloud project, **Version history** restores a revision as a new edit. The Mac app is required to start a subscription model. A browser can record a note for that model and display its synced result.
+The browser and desktop share the [Rune canvas editor](RUNE-WEB.md). The browser loads it through WebAssembly and needs WebGPU or WebGL2 for interactive editing. It supports direct selection and resizing, drawing, text, image import, product frames, logo variants, brand rules, agent tabs and pinned feedback. The inspector and layers appear as sheets on smaller screens. Use the title menu for the guide, exports and keyboard shortcuts. On a cloud project, **Version history** restores a revision as a new edit. The Mac app is required to start a subscription model. A browser can record a note for that model and display its synced result.
 
 ## iPhone, iPad and iPhone Duo
 

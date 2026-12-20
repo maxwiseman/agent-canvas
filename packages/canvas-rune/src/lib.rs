@@ -1,12 +1,14 @@
 //! Canvas artwork and bitmap exports share this renderer. Selection marks, the
 //! dot grid and frame captions live in the viewport and never enter the artwork.
-use crate::theme::rgb;
+use canvas_core::Product;
 use canvas_core::{Align, Contour, Document, Id, Kind, Layer, Point, Rect, Typography};
+use rune::ElementShader;
 use rune::{
     Color, El, Family, FillRule, LineCap, Path, Pixels, Shape, ShapeGradient, TextStyle, canvas,
     el, text,
 };
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 pub type Images = HashMap<Id, Pixels>;
 
@@ -183,7 +185,7 @@ impl Painter<'_> {
         if let Some(product) = garment
             && !self.flat
         {
-            return crate::product::preview(
+            return preview(
                 node,
                 product,
                 n.fill.map_or(0xFFFFFF, |ink| self.doc.rgb(ink)),
@@ -193,3 +195,62 @@ impl Painter<'_> {
         node
     }
 }
+
+pub fn rgb(v: u32) -> Color {
+    fn linear(x: u32) -> f32 {
+        let c = (x & 255) as f32 / 255.;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    Color {
+        r: linear(v >> 16),
+        g: linear(v >> 8),
+        b: linear(v),
+        a: 1.,
+    }
+}
+
+fn fabric(hoodie: bool) -> &'static OnceLock<Pixels> {
+    static TEE: OnceLock<Pixels> = OnceLock::new();
+    static HOODIE: OnceLock<Pixels> = OnceLock::new();
+    if hoodie { &HOODIE } else { &TEE }
+}
+
+fn preview(art: El, product: Product, color: u32, folds: bool) -> El {
+    let hoodie = product == Product::Hoodie;
+    let asset = fabric(hoodie);
+    #[cfg(not(target_arch = "wasm32"))]
+    let texture = asset.get_or_init(|| {
+        let png = if hoodie {
+            include_bytes!("../../../apps/web/public/materials/hoodie.png").as_slice()
+        } else {
+            include_bytes!("../../../apps/web/public/materials/tee.png").as_slice()
+        };
+        let image = image::load_from_memory(png)
+            .expect("bundled garment texture")
+            .into_rgba8();
+        Pixels::from_rgba(image.width(), image.height(), image.into_raw())
+    });
+    #[cfg(target_arch = "wasm32")]
+    let Some(texture) = asset.get() else {
+        return art;
+    };
+    let color = rgb(color).premul_srgb(1.);
+    let shader = ElementShader::new(include_str!("fabric.wgsl"))
+        .texture(texture)
+        .uniform_vec4([color[0], color[1], color[2], if folds { 1. } else { 0. }]);
+    art.shader(shader)
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web;
+
+#[cfg(target_arch = "wasm32")]
+mod surface;
+#[cfg(target_arch = "wasm32")]
+use crate as paint;
+#[cfg(target_arch = "wasm32")]
+use web::{fields, state};

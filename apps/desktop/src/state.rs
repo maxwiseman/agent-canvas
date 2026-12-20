@@ -1,3 +1,4 @@
+pub use crate::surface::Tool;
 use crate::{camera::Camera, paint::Images};
 use crate::{
     fields::{ColorTarget, Editing},
@@ -5,29 +6,10 @@ use crate::{
     interaction::{Gesture, Guide, NodeHandle},
 };
 use canvas_core::{Clip, Rect, Vertex};
-use canvas_core::{Document, Editor, Id, Layer, Point, Scene};
+use canvas_core::{Document, Editor, Id, Point};
 use rune::{TextEdit, Tx};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Tool {
-    #[default]
-    Select,
-    Frame,
-    Section,
-    Rectangle,
-    Ellipse,
-    Polygon,
-    Star,
-    Line,
-    Arrow,
-    Pen,
-    Pencil,
-    Text,
-    Hand,
-    Comment,
-}
 
 pub struct Bot {
     pub id: Id,
@@ -175,37 +157,6 @@ impl Studio {
             eyedrop: None,
         }
     }
-    pub fn scene(&self) -> &Scene {
-        &self.editor.scene
-    }
-    pub fn doc(&self) -> &Document {
-        &self.scene().doc
-    }
-    pub fn page(&self) -> &Layer {
-        self.scene().page()
-    }
-    pub fn camera(&self, size: Point) -> Camera {
-        self.camera
-            .unwrap_or_else(|| Camera::fit(self.page().content_bounds(), size))
-    }
-}
-impl Studio {
-    pub fn freeze(&mut self) {
-        self.camera = Some(self.camera(self.stage.size()));
-    }
-    pub fn edit(&mut self, label: &'static str, op: impl FnOnce(&mut Scene) -> Result<(), String>) {
-        self.freeze();
-        if let Err(message) = self.editor.edit(label, op) {
-            self.error = Some(message);
-        }
-        self.reconcile();
-    }
-    pub fn change(&mut self, label: &'static str, mut f: impl FnMut(&mut Layer)) {
-        self.edit(label, |s| {
-            s.modify(&mut f);
-            Ok(())
-        });
-    }
     pub fn reconcile(&mut self) {
         self.bots
             .retain(|b| self.editor.scene.doc.agent(b.id).is_some());
@@ -233,37 +184,6 @@ impl Studio {
         }
         self.refresh_images();
         self.cloud_changed();
-    }
-    pub fn select(&mut self, id: Id, extend: bool) {
-        self.editor.scene.select(id, extend);
-        self.nodes = None;
-        self.node = None;
-        self.reveal();
-    }
-    pub fn reveal(&mut self) {
-        for mut id in self.scene().selection.clone() {
-            while let Some(p) = self.page().parent(id) {
-                id = p.id;
-                self.collapsed.remove(&id);
-            }
-        }
-    }
-    pub fn fit(&mut self, selection: bool) {
-        self.camera = if selection {
-            self.scene()
-                .bounds()
-                .map(|b| Camera::fit(Some(b), self.stage.size()))
-        } else {
-            None
-        };
-        self.hover = None;
-    }
-    pub fn zoom(&mut self, factor: f32, at: Option<Point>) {
-        let size = self.stage.size();
-        let mut c = self.camera(size);
-        c.zoom_at(at.unwrap_or(size * 0.5), size, factor);
-        self.camera = Some(c);
-        self.hover = None;
     }
     pub fn switch_page(&mut self, id: Id) {
         self.cancel_tool();

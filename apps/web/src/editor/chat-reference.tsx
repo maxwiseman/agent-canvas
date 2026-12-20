@@ -7,7 +7,8 @@ import {
 	File as PageIcon,
 	PanelRightClose,
 } from "lucide-react";
-import { Artwork } from "./art";
+import { Preview } from "./preview";
+import { RuneBoard, useRune } from "./rune-board";
 import type { Layer } from "./types";
 import { IconButton, useEditor } from "./ui";
 
@@ -53,6 +54,29 @@ export function Reference() {
 	);
 }
 
+function ReferenceArt({ root }: { root: number }) {
+	const { visible, failure, ready, onFailure } = useRune();
+	return (
+		<span
+			style={{
+				position: "relative",
+				display: "block",
+				width: "100%",
+				height: "100%",
+			}}
+		>
+			{!failure && (
+				<RuneBoard
+					reference={root}
+					visible={visible}
+					ready={ready}
+					onFailure={onFailure}
+				/>
+			)}
+			{!visible && <Preview root={root} edge={600} />}
+		</span>
+	);
+}
 function resolve(root: Layer, id: number): Layer | undefined {
 	if (root.id === id) return root;
 	for (const child of root.children ?? []) {
@@ -84,26 +108,7 @@ export function ChatSummary({ close }: { close: () => void }) {
 				aria-label="Show reference on canvas"
 				onClick={() => e.focus(node?.id ?? s.page)}
 			>
-				{bounds ? (
-					<svg
-						viewBox={`${bounds.x} ${bounds.y} ${Math.max(1, bounds.w)} ${Math.max(1, bounds.h)}`}
-						aria-hidden="true"
-					>
-						{layers.map((item) => (
-							<Artwork
-								key={item.id}
-								node={item}
-								prefix={`chat-${item.id}`}
-								doc={s.doc}
-								media={e.media}
-								mediaVersion={s.mediaVersion}
-								flat={s.flat}
-							/>
-						))}
-					</svg>
-				) : (
-					"Empty page"
-				)}
+				{bounds ? <ReferenceArt root={node?.id ?? s.page} /> : "Empty page"}
 			</button>
 			<Reference />
 			{node ? (

@@ -22,7 +22,6 @@ body:has(.studio) > .top {
 	--chosen: #deecff;
 	--error: #b92528;
 	--desk: #ecedf1;
-	--dot: #cbced6;
 	--shadow: 0 3px 14px #1017281e, 0 1px 4px #1017280b, inset 0 1px 0 #fff7;
 	--small-shadow: 0 1px 3px #11172917, 0 0 1px #1117291c;
 	--left: clamp(208px, 17%, 285px);
@@ -791,110 +790,11 @@ body:has(.studio) > .top {
 	background: var(--desk);
 	isolation: isolate;
 	container-type: inline-size;
-	&[data-grid="true"] {
-		background-image: radial-gradient(
-			circle,
-			var(--dot) 0.7px,
-			transparent 0.92px
-		);
-	}
-	& .surface {
+	& .canvas-art {
 		position: absolute;
 		inset: 0;
 		touch-action: none;
 		user-select: none;
-		cursor: crosshair;
-	}
-	& .surface[data-tool="select"] {
-		cursor: default;
-	}
-	& .surface[data-tool="text"] {
-		cursor: text;
-	}
-	& .surface[data-tool="hand"] {
-		cursor: grab;
-	}
-	& .surface[data-tool="hand"]:active {
-		cursor: grabbing;
-	}
-	& .canvas-art {
-		pointer-events: none;
-		position: absolute;
-		inset: 0;
-	}
-	& .selection-outline {
-		position: absolute;
-		pointer-events: none;
-		outline: 1.4px solid var(--accent);
-	}
-	& .grip {
-		position: absolute;
-		width: 15px;
-		height: 15px;
-		pointer-events: auto;
-		transform: translate(-50%, -50%);
-		left: 50%;
-		top: 50%;
-		display: grid;
-		place-items: center;
-	}
-	& .grip::after {
-		content: "";
-		box-sizing: border-box;
-		width: 8px;
-		height: 8px;
-		border: 1.25px solid var(--accent);
-		background: white;
-	}
-	& .grip:is(.nw, .n, .ne) {
-		top: 0;
-	}
-	& .grip:is(.sw, .s, .se) {
-		top: 100%;
-	}
-	& .grip:is(.nw, .w, .sw) {
-		left: 0;
-	}
-	& .grip:is(.ne, .e, .se) {
-		left: 100%;
-	}
-	& .dimensions {
-		position: absolute;
-		left: 50%;
-		transform: translateX(-50%);
-		top: calc(100% + 11px);
-		border-radius: 5px;
-		white-space: nowrap;
-		line-height: 1;
-		padding: 4px 9px;
-		font-size: 0.91em;
-		font-weight: 560;
-		background: var(--accent);
-		color: white;
-	}
-	& .frame-label {
-		position: absolute;
-		padding: 0;
-		justify-content: space-between;
-		height: 20px;
-		color: var(--muted);
-		font-weight: 550;
-		font-size: 0.98em;
-		text-align: left;
-		background: none;
-		cursor: default;
-		& span {
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-		& span + span {
-			font-size: 0.92em;
-			flex: none;
-		}
-		&:hover span:first-child,
-		&[aria-pressed="true"] span:first-child {
-			color: var(--link);
-		}
 	}
 	& .pin {
 		background: var(--accent);
@@ -1791,9 +1691,6 @@ body:has(.studio) > .top {
 				box-shadow: var(--shadow);
 			}
 		}
-		& .stage .frame-label {
-			font-size: 1em;
-		}
 		& .stage .flat-switch {
 			top: 57px;
 		}
@@ -1819,13 +1716,6 @@ body:has(.studio) > .top {
 		& .stage .zoom {
 			bottom: calc(86px + env(safe-area-inset-bottom));
 			right: 15px;
-		}
-		& .stage .grip {
-			width: 20px;
-			height: 20px;
-		}
-		& .stage .dimensions {
-			font-size: 0.88em;
 		}
 		& .chat.pip {
 			right: 11px;
@@ -1882,7 +1772,6 @@ body:has(.studio) > .top {
 		--chosen: #214267;
 		--error: #ff959c;
 		--desk: #1b1c20;
-		--dot: #393a42;
 		--shadow: 0 3px 15px #0004, 0 1px 4px #0003, inset 0 1px 0 #ffffff14;
 		--small-shadow: 0 1px 3px #0002;
 		& .chat .role-picker {
@@ -2072,5 +1961,23 @@ body:has(.studio) > .top {
 	& [data-slot="trace-collapsible-trigger"],
 	& [data-slot="trace-line"] {
 		min-height: 26px;
+	}
+}
+
+.studio .stage .canvas-status {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	align-content: center;
+	gap: 8px;
+	padding: 24px;
+	text-align: center;
+	&[role="status"] {
+		color: var(--muted);
+	}
+	& button {
+		margin-top: 6px;
+		padding-inline: 16px;
 	}
 }

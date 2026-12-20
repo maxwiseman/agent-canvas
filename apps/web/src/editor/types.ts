@@ -213,13 +213,6 @@ export const center = (a: Rect): Point => ({
 	x: a.x + a.w / 2,
 	y: a.y + a.h / 2,
 });
-export const bounds = (a: Point, b: Point): Rect => ({
-	x: Math.min(a.x, b.x),
-	y: Math.min(a.y, b.y),
-	w: Math.max(1, Math.abs(a.x - b.x)),
-	h: Math.max(1, Math.abs(a.y - b.y)),
-});
-export const offset = (p: Point, q: Point) => ({ x: p.x - q.x, y: p.y - q.y });
 export const clamp = (n: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, n));
 export const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, "0")}`;
@@ -267,38 +260,6 @@ export function layers(doc: CanvasDoc) {
 	}
 	for (const page of doc.pages) visit(page, page.id, 0, 0);
 	return byId;
-}
-export function defaultKind(tool: Tool, reverse = false): Kind {
-	switch (tool) {
-		case "line":
-		case "arrow":
-			return { type: "line", arrow: tool === "arrow", reverse };
-		case "polygon":
-		case "star":
-			return {
-				type: "polygon",
-				sides: tool === "star" ? 5 : 3,
-				inner: tool === "star" ? 0.48 : null,
-			};
-		case "text":
-			return {
-				type: "text",
-				text: "Text",
-				family: "Helvetica Neue",
-				size: 42,
-				weight: 500,
-				italic: false,
-				tracking: 0,
-				line_height: 1.2,
-				align: "start",
-			};
-		case "frame":
-		case "section":
-		case "ellipse":
-			return { type: tool };
-		default:
-			return { type: "rectangle" };
-	}
 }
 export const set = (id: number, field: string, value: unknown): Command => ({
 	op: "set",

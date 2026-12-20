@@ -1,14 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["apps/desktop", "packages/canvas-core", "packages/canvas-cloud", "packages/canvas-ios"]
+members = ["apps/desktop", "packages/canvas-core", "packages/canvas-cloud", "packages/canvas-ios", "packages/canvas-rune"]
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-rune = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580", default-features = false, features = [
-    "accessibility", "dbus", "embedded-fonts", "metal-backend",
-    "native-file-dialog", "svg", "x11",
-] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580", default-features = false, features = ["embedded-fonts"] }
 
 # Cargo only applies the root workspace's patches. Keep these on Rune's revision.
 [patch.crates-io]

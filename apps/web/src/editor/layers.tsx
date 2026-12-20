@@ -27,7 +27,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Artwork } from "./art";
+import { Preview } from "./preview";
 import type { Layer } from "./types";
 import { paint } from "./types";
 import { IconButton, Section, Segments, useEditor } from "./ui";
@@ -112,6 +112,8 @@ function Tree() {
 			<div className="tree-branch" key={n.id}>
 				<div
 					style={{ paddingLeft: Math.min(8, depth) * 15 }}
+					onPointerEnter={() => e.ui({ hoverLayer: n.id })}
+					onPointerLeave={() => e.ui({ hoverLayer: undefined })}
 					className={`tree-item ${s.selection.includes(n.id) ? "chosen" : ""} ${n.hidden ? "hidden-layer" : ""} ${n.locked ? "locked-layer" : ""}`}
 					data-layer={n.id}
 				>
@@ -257,7 +259,6 @@ function Asset({ name, source }: { name: string; source: number }) {
 	const { e, s } = useEditor();
 	const layer = s.index.get(source)?.node;
 	if (!layer) return null;
-	const { x, y, w, h } = layer.bounds;
 	const ink = layer.children?.find((n) => n.fill)?.fill;
 	const value = ink ? paint(s.doc, ink) : "";
 	const light = value && Number.parseInt(value.slice(1, 3), 16) > 210;
@@ -269,21 +270,7 @@ function Asset({ name, source }: { name: string; source: number }) {
 			onClick={() => e.place(source)}
 		>
 			<span className={light ? "resource-preview dark" : "resource-preview"}>
-				<svg
-					width="100%"
-					height="100%"
-					viewBox={`${x} ${y} ${w} ${h}`}
-					aria-hidden="true"
-				>
-					<Artwork
-						node={layer}
-						doc={s.doc}
-						media={e.media}
-						prefix={`preview-${source}`}
-						flat
-						mediaVersion={s.mediaVersion}
-					/>
-				</svg>
+				<Preview root={source} edge={96} />
 			</span>
 			<span className="resource-name">{name}</span>
 			<span className="resource-action">

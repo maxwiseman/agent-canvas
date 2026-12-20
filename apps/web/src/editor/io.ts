@@ -209,11 +209,21 @@ export class Media {
 			size: { x: number; y: number };
 			name: string;
 		}>(doc, { type: "export", page, selection, scale });
-		const svg = art.svg.replace(
+		return { ...art, svg: this.embedImages(art.svg) };
+	}
+	private embedImages(svg: string) {
+		return svg.replace(
 			/data:image\/(?:png|webp|jpeg);base64,~[0-9a-f.]+/g,
 			(ref) => this.image(ref) ?? ref,
 		);
-		return { ...art, svg };
+	}
+	preview(engine: Engine, doc: CanvasDoc, root: number, edge: number) {
+		const { svg } = engine<{ svg: string }>(doc, {
+			type: "preview",
+			root,
+			edge,
+		});
+		return new Blob([this.embedImages(svg)], { type: "image/svg+xml" });
 	}
 }
 export async function exportArt(

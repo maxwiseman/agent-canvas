@@ -62,6 +62,8 @@ type Data = {
 	inspector: boolean;
 	grid: boolean;
 	showPins: boolean;
+	hoverLayer?: number;
+	ratio?: { id: number; locked: boolean };
 	flat: boolean;
 	agent?: number;
 	floating?: number;
@@ -217,6 +219,13 @@ export class Editor {
 		return {
 			...this.data,
 			primary: this.primary,
+			constrain:
+				this.data.selection.length === 1 &&
+				this.primary !== undefined &&
+				(this.data.ratio?.id === this.primary.id
+					? this.data.ratio.locked
+					: this.primary.kind.type === "image" ||
+						this.primary.kind.type === "instance"),
 			area: this.area,
 			currentPage: this.viewPage(),
 			cloud: this.room?.display(),
@@ -319,41 +328,52 @@ export class Editor {
 				commands: Array.isArray(commands) ? commands : [commands],
 			});
 			const { page, selection } = result.result;
-			const last = this.back.at(-1);
-			const time = Date.now();
-			const coalesce =
-				group &&
-				last &&
-				last.group === group &&
-				time - last.time < 550 &&
-				last.after === this.doc &&
-				this.selected.join() === last.selection.join();
-			const entry: Entry = {
-				before: this.doc,
-				after: result.document,
-				oldPage: this.page,
-				page,
-				was: this.selected,
-				selection,
-				time,
-				group,
-			};
-			if (coalesce) {
-				entry.before = last.before;
-				entry.was = last.was;
-				this.back.pop();
-			}
-			this.back.push(entry);
-			if (this.back.length > 80) this.back.shift();
-			this.future = [];
-			this.install(result.document, page, selection);
-			if (entry.oldPage !== page) this.fit(false);
-			this.room?.changed();
+			this.commitCanvas(result.document, page, selection, group);
 			return result.result;
 		} catch (e) {
 			this.warn(e);
 		}
 	}
+	// Rune and inspector edits share history, conflict-aware undo and persistence.
+	commitCanvas(
+		doc: CanvasDoc,
+		page: number,
+		selection: number[],
+		group?: string,
+	) {
+		const last = this.back.at(-1);
+		const time = Date.now();
+		const coalesce =
+			group &&
+			last &&
+			last.group === group &&
+			time - last.time < 550 &&
+			last.after === this.doc &&
+			this.selected.join() === last.selection.join();
+		const entry: Entry = {
+			before: this.doc,
+			after: doc,
+			oldPage: this.page,
+			page,
+			was: this.selected,
+			selection,
+			time,
+			group,
+		};
+		if (coalesce) {
+			entry.before = last.before;
+			entry.was = last.was;
+			this.back.pop();
+		}
+		this.back.push(entry);
+		if (this.back.length > 80) this.back.shift();
+		this.future = [];
+		this.install(doc, page, selection);
+		if (entry.oldPage !== page) this.fit(false);
+		this.room?.changed();
+	}
+	canvasCommand?: (key: string, value?: number) => void;
+	canvasEditing = false;
 	history(redo = false) {
 		const from = redo ? this.future : this.back;
 		const entry = from.at(-1);

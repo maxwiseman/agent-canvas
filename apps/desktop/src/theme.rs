@@ -1,69 +1,10 @@
-use rune::{Color, El, Icon, TextStyle, el, icon, text};
+pub use crate::surface::label;
+use rune::{Color, El, Icon, el, icon};
 
-pub fn rgb(v: u32) -> Color {
-    fn linear(x: u32) -> f32 {
-        let c = (x & 255) as f32 / 255.;
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    }
-    Color {
-        r: linear(v >> 16),
-        g: linear(v >> 8),
-        b: linear(v),
-        a: 1.,
-    }
-}
+pub use canvas_rune::rgb;
 
-#[derive(Clone, Copy)]
-pub struct Theme {
-    pub dark: bool,
-    pub motion: bool,
-    pub material: Color,
-    pub edge: Color,
-    pub panel: Color,
-    pub canvas: Color,
-    pub grid: Color,
-    pub field: Color,
-    pub text: Color,
-    pub dim: Color,
-    pub faint: Color,
-    pub line: Color,
-    pub accent: Color,
-    pub highlight: Color,
-    pub hover: Color,
-    pub down: Color,
-    pub component: Color,
-    pub danger: Color,
-}
-
+pub use crate::surface::Theme;
 impl Theme {
-    pub fn new(dark: bool) -> Self {
-        let color = |light, darker| rgb(if dark { darker } else { light });
-        let ink = if dark { Color::WHITE } else { Color::BLACK };
-        Self {
-            dark,
-            motion: true,
-            material: color(0xE3E4E7, 0x29292B),
-            edge: color(0xC9CACE, 0x444447),
-            panel: color(0xFCFCFD, 0x252527),
-            canvas: color(0xEDEEF0, 0x19191B),
-            grid: color(0xCFD1D6, 0x343437),
-            field: color(0xF0F0F2, 0x323235),
-            text: color(0x1C1C20, 0xF1F1F3),
-            dim: color(0x595B64, 0xBFC0C5),
-            faint: color(0x747680, 0x999BA2),
-            line: color(0xDFE0E4, 0x39393B),
-            accent: color(0x0079F9, 0x0A84FF),
-            highlight: color(0xE0EDFF, 0x203E61),
-            hover: ink.alpha(if dark { 0.075 } else { 0.055 }),
-            down: ink.alpha(0.13),
-            component: color(0x8042CC, 0xCA98FF),
-            danger: color(0xC62628, 0xFF6A68),
-        }
-    }
     pub fn title(self, s: impl Into<String>) -> El {
         label(s, 13., 610., self.text)
     }
@@ -113,9 +54,6 @@ impl Theme {
             .press(self.down)
             .child(label(name, 12., 550., fg).a11y_hidden())
     }
-}
-pub fn label(s: impl Into<String>, size: f32, weight: f32, c: Color) -> El {
-    text(s.into()).font(TextStyle::new(size, weight)).color(c)
 }
 use crate::{icons, state::Studio};
 use rune::{PopupItem, PopupMenu, ScrollSpec, Tx, col, row};

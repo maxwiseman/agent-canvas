@@ -1,3 +1,4 @@
+pub use crate::surface::number;
 use crate::{
     state::Studio,
     theme::{Theme, label},
@@ -204,11 +205,6 @@ pub struct Editing {
     pub buffer: TextEdit,
 }
 
-pub fn number(n: f32) -> String {
-    let s = format!("{n:.2}");
-    s.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
 impl Studio {
     pub fn set_color(&mut self, target: ColorTarget, ink: Ink) {
         let rgb = self.doc().rgb(ink);
@@ -318,26 +314,7 @@ impl Studio {
                     markdown: buffer.text.clone(),
                 })
             }),
-            Field::Text(id) => self.edit("Edit text", |s| {
-                let n = s.doc.get_mut(id).ok_or("Unknown text.")?;
-                if let Kind::Text(t) = &mut n.kind {
-                    if n.name == "Text"
-                        || n.name == t.text.replace('\n', " ")
-                        || n.name.starts_with("Text ")
-                    {
-                        let name = buffer.text.trim().replace('\n', " ");
-                        if !name.is_empty() {
-                            n.name = name.chars().take(56).collect();
-                        }
-                    }
-                    t.text = buffer.text.clone();
-                    n.bounds.h = n
-                        .bounds
-                        .h
-                        .max(t.size * t.line_height * t.text.lines().count() as f32);
-                }
-                Ok(())
-            }),
+            Field::Text(id) => self.commit_text(id, buffer.text.clone()),
             Field::Override(id, key) => self.edit("Override text", |s| {
                 let n = s.doc.get_mut(id).ok_or("Missing instance.")?;
                 if let Kind::Instance { overrides, .. } = &mut n.kind {

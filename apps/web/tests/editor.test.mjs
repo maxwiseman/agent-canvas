@@ -500,3 +500,16 @@ test("cold media loads are bounded, shared copies are deduplicated and bad cache
 		globalThis.fetch = original;
 	}
 });
+
+test("asset thumbnails use isolated Rust previews and leave the active export alone", async () => {
+	const e = client();
+	const svg = () => e.media.svg(e.engine, e.doc, e.snapshot().page, [20], 1);
+	const before = await svg();
+	const logo = e.doc.logos[0].variants[0].source;
+	const thumb = e.media.preview(e.engine, e.doc, logo, 96);
+	expect(thumb.type).toBe("image/svg+xml");
+	const text = await thumb.text();
+	expect(text).toContain("<path");
+	expect(text).not.toContain("Design Festival");
+	expect(await svg()).toEqual(before);
+});

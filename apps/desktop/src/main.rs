@@ -19,9 +19,11 @@ const FAMILIES: (&str, &str) = ("system-ui, Inter", "ui-monospace");
 mod fields;
 mod files;
 mod icons;
-mod interaction;
+#[path = "../../../packages/canvas-rune/src/surface/mod.rs"]
+mod surface;
+use surface::interaction;
 mod markdown;
-mod paint;
+use canvas_rune as paint;
 mod preview;
 mod product;
 mod state;

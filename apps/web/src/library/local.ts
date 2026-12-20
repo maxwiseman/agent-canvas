@@ -108,17 +108,8 @@ async function thumbnail(engine: Engine, media: Media, doc: CanvasDoc) {
 		p.children?.some((child) => !child.hidden),
 	)?.id;
 	if (!root) return;
-	const { svg } = engine<{ svg: string }>(doc, {
-		type: "preview",
-		root,
-		edge: 600,
-	});
-	const src = svg.replace(
-		/data:image\/(?:png|webp|jpeg);base64,~[0-9a-f.]+/g,
-		(ref) => media.image(ref) ?? ref,
-	);
 	const image = new Image();
-	image.src = URL.createObjectURL(new Blob([src], { type: "image/svg+xml" }));
+	image.src = URL.createObjectURL(media.preview(engine, doc, root, 600));
 	try {
 		await image.decode();
 		const canvas = document.createElement("canvas");

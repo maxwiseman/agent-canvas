@@ -6,7 +6,7 @@ extension UTType {
 }
 
 private struct ExportedFile: FileDocument {
-  static var readableContentTypes: [UTType] { [.canvasProject, .png, .svg] }
+  static var readableContentTypes: [UTType] { [.canvasProject, .png, .svg, .pdf] }
   let data: Data
   init(_ data: Data) { self.data = data }
   init(configuration: ReadConfiguration) throws {
@@ -41,6 +41,7 @@ struct ExportForm: View {
         Picker("Format", selection: $type) {
           Text("PNG").tag(UTType.png)
           Text("SVG").tag(UTType.svg)
+          Text("PDF").tag(UTType.pdf)
           Text("Project (.canvas)").tag(UTType.canvasProject)
         }
         if type != .canvasProject {
@@ -87,6 +88,35 @@ struct ExportForm: View {
       let data: Data
       if type == .canvasProject {
         data = try await s.media.portable(s.doc, client: s.room?.client)
+      } else if type == .pdf {
+        var groups = [ids]
+        if ids.count == 1, let root = s.primary?.node, root["collection"].exists {
+          groups = root.children.filter {
+            $0["product"].text == root["collection"].text && !$0["hidden"].bool
+              && !$0["surface"]["skipped"].bool
+          }.map { [$0.id] }
+        }
+        guard !groups.isEmpty else { throw CanvasIssue("Include at least one page.") }
+        var failure: Error?
+        data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData {
+          ctx in
+          for group in groups {
+            do {
+              try autoreleasepool {
+                let image = try ScenePainter().render(s, selection: group, scale: scale, flat: flat)
+                let box = CGRect(
+                  x: 0, y: 0, width: image.size.width * 0.75 / scale,
+                  height: image.size.height * 0.75 / scale)
+                ctx.beginPage(withBounds: box, pageInfo: [:])
+                image.draw(in: box)
+              }
+            } catch {
+              failure = error
+              break
+            }
+          }
+        }
+        if let failure { throw failure }
       } else if type == .svg {
         let result = try Engine.perform(
           s.doc, ["type": "export", "page": s.pageID, "selection": ids, "scale": scale])

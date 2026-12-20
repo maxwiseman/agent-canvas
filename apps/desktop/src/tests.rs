@@ -596,3 +596,27 @@ fn tab_strip_uses_one_height_and_corner_radius() {
         );
     }
 }
+#[test]
+fn deck_edits_and_presents_in_order() {
+    let mut rt = app(Studio::new(Document::new("Slides")));
+    click(&mut rt, "product-Deck");
+    let first = rt.state.scene().primary().unwrap().id;
+    click(&mut rt, "new-surface");
+    let second = rt.state.scene().primary().unwrap().id;
+    assert_ne!(first, second);
+    click(&mut rt, "earlier");
+    click(&mut rt, "present");
+    assert_eq!(rt.state.presenting.unwrap().1, second);
+    click(&mut rt, "next");
+    assert_eq!(rt.state.presenting.unwrap().1, first);
+    rt.update(|s, tx| {
+        assert!(s.capture(
+            &KeyEvent {
+                key: Key::Escape,
+                mods: Default::default()
+            },
+            tx
+        ))
+    });
+    assert!(rt.state.presenting.is_none());
+}

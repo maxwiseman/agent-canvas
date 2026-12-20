@@ -4,7 +4,7 @@ import PDFKit
 import UIKit
 
 /// Keep picked assets in memory until the user chooses where to create the
-/// project. PDFs use a first-page image for the canvas and retain all pages.
+/// project. PDFs retain the original file and render every page.
 struct BrandAsset: Identifiable {
   let id = UUID()
   let name: String
@@ -12,6 +12,7 @@ struct BrandAsset: Identifiable {
   let image: Data
   let pdf: Data?
   let pages: Int
+  var additional: [Data] = []
   var logo: Bool
 
   init(url: URL) throws {
@@ -31,12 +32,44 @@ struct BrandAsset: Identifiable {
     let source: UIImage
     if isPDF {
       guard data.count <= 20 * 1024 * 1024 else { throw CanvasIssue("Choose a PDF under 20 MB.") }
-      guard let file = PDFDocument(data: data), !file.isLocked, let first = file.page(at: 0) else {
-        throw CanvasIssue("Choose a readable PDF without a password.")
+      guard let file = PDFDocument(data: data), !file.isLocked, file.pageCount > 0,
+        file.pageCount <= 128
+      else {
+        throw CanvasIssue("Choose an unlocked PDF with 1–128 pages.")
       }
       pdf = data
       pages = file.pageCount
-      source = first.thumbnail(of: CGSize(width: 1280, height: 1280), for: .cropBox)
+      let edge = min(1600, sqrt(80_000_000 / CGFloat(pages)))
+      func render(_ i: Int) throws -> UIImage {
+        guard let page = file.page(at: i) else { throw CanvasIssue("Unreadable PDF page.") }
+        let size = page.bounds(for: .cropBox).size
+        guard size.width > 0, size.height > 0 else { throw CanvasIssue("Empty PDF page.") }
+        let factor = edge / max(size.width, size.height)
+        var target = CGSize(
+          width: max(1, round(size.width * factor)), height: max(1, round(size.height * factor)))
+        if page.rotation % 180 != 0 { target = CGSize(width: target.height, height: target.width) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: target, format: format).image { ctx in
+          let rect = CGRect(origin: .zero, size: target)
+          UIColor.white.setFill()
+          ctx.fill(rect)
+          page.thumbnail(of: target, for: .cropBox).draw(in: rect)
+        }
+      }
+      source = try render(0)
+      var total = 0
+      for i in 1..<pages {
+        guard
+          let data = try autoreleasepool(invoking: {
+            try render(i).jpegData(compressionQuality: 0.93)
+          })
+        else { throw CanvasIssue("Cannot render PDF.") }
+        total += data.count
+        guard total <= 64 * 1024 * 1024 else { throw CanvasIssue("Choose a smaller PDF.") }
+        additional.append(data)
+      }
     } else {
       let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -56,7 +89,7 @@ struct BrandAsset: Identifiable {
     let transparent = [CGImageAlphaInfo.first, .last, .premultipliedFirst, .premultipliedLast]
       .contains(source.cgImage?.alphaInfo ?? .none)
     guard
-      let encoded = (transparent || isPDF)
+      let encoded = (transparent && !isPDF)
         ? source.pngData() : source.jpegData(compressionQuality: 0.96)
     else {
       throw CanvasIssue("Cannot prepare the image.")
@@ -79,7 +112,9 @@ struct BrandAsset: Identifiable {
     guard items.count <= 8 else { throw CanvasIssue("Choose up to eight assets.") }
     let pdf = items.reduce(0) { $0 + ($1.pdf?.count ?? 0) }
     guard pdf <= 20 * 1024 * 1024 else { throw CanvasIssue("Keep all PDFs together under 20 MB.") }
-    let total = items.reduce(pdf) { $0 + $1.image.count }
+    let total = items.reduce(pdf) {
+      $0 + $1.image.count + $1.additional.reduce(0) { $0 + $1.count }
+    }
     guard total <= 84 * 1024 * 1024 else { throw CanvasIssue("Choose smaller reference files.") }
   }
 
@@ -94,26 +129,42 @@ struct BrandAsset: Identifiable {
     var items = [Fields]()
     for asset in assets {
       try Task.checkCancellation()
-      guard let source = CGImageSourceCreateWithData(asset.image as CFData, nil),
-        let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-        let width = info[kCGImagePropertyPixelWidth] as? Int,
-        let height = info[kCGImagePropertyPixelHeight] as? Int
-      else {
-        throw CanvasIssue("Unable to read image dimensions.")
-      }
-      let kind = asset.image.first == 0x89 ? "png" : "jpeg"
-      let ref = try await media.store(
-        "data:image/\(kind);base64," + asset.image.base64EncodedString(), client: client)
-      var item: Fields = [
-        "name": asset.name, "data_uri": ref, "width": width, "height": height, "logo": asset.logo,
-      ]
-      if let pdf = asset.pdf {
-        item["pdf"] = try await media.store(
-          "data:application/pdf;base64," + pdf.base64EncodedString(), client: client)
-      }
-      items.append(item)
+      items.append(try await asset.attachment(media, client))
     }
     return try Engine.perform(
       nil, ["type": "brand", "name": name, "assets": items, "brief": brief])["document"]
+  }
+  @MainActor func attachment(_ media: ImageLibrary, _ client: CanvasClient?) async throws -> Fields
+  {
+    let asset = self
+    guard let source = CGImageSourceCreateWithData(asset.image as CFData, nil),
+      let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = info[kCGImagePropertyPixelWidth] as? Int,
+      let height = info[kCGImagePropertyPixelHeight] as? Int
+    else {
+      throw CanvasIssue("Unable to read image dimensions.")
+    }
+    let kind = asset.image.first == 0x89 ? "png" : "jpeg"
+    let ref = try await media.store(
+      "data:image/\(kind);base64," + asset.image.base64EncodedString(), client: client)
+    var item: Fields = [
+      "name": asset.name, "data_uri": ref, "width": width, "height": height, "logo": asset.logo,
+    ]
+    if let pdf = asset.pdf {
+      item["pdf"] = try await media.store(
+        "data:application/pdf;base64," + pdf.base64EncodedString(), client: client)
+      var extra = [Fields]()
+      for data in additional {
+        try Task.checkCancellation()
+        guard let page = UIImage(data: data)?.cgImage else {
+          throw CanvasIssue("Cannot read page.")
+        }
+        let uri = try await media.store(
+          "data:image/jpeg;base64," + data.base64EncodedString(), client: client)
+        extra.append(["data_uri": uri, "width": page.width, "height": page.height])
+      }
+      item["pages"] = extra
+    }
+    return item
   }
 }

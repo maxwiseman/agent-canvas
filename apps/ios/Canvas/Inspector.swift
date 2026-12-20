@@ -1,7 +1,17 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DesignList: View {
   @Bindable var s: Studio
+  @State private var pickingPDF = false
+  private func collection(_ item: Item) -> Item? {
+    var next: Item? = item
+    while let parent = next {
+      if parent.node["collection"].exists { return parent }
+      next = parent.parent.flatMap { s.board.items[$0] }
+    }
+    return nil
+  }
   var body: some View {
     if let item = s.primary {
       PanelSection(
@@ -19,11 +29,26 @@ struct DesignList: View {
         }
       }
       if s.selection.count == 1, !item.locked {
+        if let root = collection(item) { SurfacePanel(s: s, root: root.node, selected: item.id) }
         Properties(s: s, node: item.node).id(item.id)
       }
     } else {
       PanelSection("Add product") {
         VStack(spacing: 0) { PresetList(s: s) }
+        Button("Import PDF", systemImage: "doc.badge.plus") { pickingPDF = true }
+          .fileImporter(isPresented: $pickingPDF, allowedContentTypes: [.pdf]) { result in
+            Task {
+              do {
+                let url = try result.get()
+                let asset = try await Task.detached { try BrandAsset(url: url) }.value
+                let item = try await asset.attachment(s.media, s.room?.client)
+                if s.edit(["op": "import_pdf", "asset": item]) != nil {
+                  s.prepareMedia()
+                  s.fit(selected: true)
+                }
+              } catch { s.issue(error) }
+            }
+          }
       }
       PanelSection("Canvas") {
         Toggle("Dot grid", isOn: $s.showGrid)
@@ -348,5 +373,150 @@ struct MetricField: View {
     }
     .padding(.horizontal, 9).frame(minHeight: 36)
     .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+  }
+}
+private struct SurfacePanel: View {
+  let s: Studio
+  let root: Payload
+  let selected: Int
+  @State private var presenting = false
+  @State private var position = 0
+  private var frames: [Payload] {
+    root.children.filter { $0["product"].text == root["collection"].text }
+  }
+  private var visible: [Payload] {
+    frames.filter { !$0["hidden"].bool && !$0["surface"]["skipped"].bool }
+  }
+  private var active: Int? {
+    var id = selected
+    while let parent = s.board.items[id]?.parent {
+      if parent == root.id { return id }
+      id = parent
+    }
+    return nil
+  }
+  private func change(_ edit: Fields) {
+    if s.edit(["op": "surface", "root": root.id, "edit": edit]) != nil,
+      edit["action"] as? String != "update"
+    {
+      s.fit(selected: true)
+    }
+  }
+  private func add() {
+    var edit: Fields = ["action": "add"]
+    if let active { edit["after"] = active }
+    change(edit)
+  }
+  private func details(_ f: Payload, _ index: Int) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Button("Earlier", systemImage: "arrow.left") {
+          change(["action": "move", "id": f.id, "index": index - 1])
+        }.disabled(index == 0)
+        Spacer()
+        Button("Later", systemImage: "arrow.right") {
+          change(["action": "move", "id": f.id, "index": index + 1])
+        }.disabled(index + 1 == frames.count)
+        Spacer()
+        Button("Duplicate", systemImage: "plus.square.on.square") {
+          change(["action": "duplicate", "id": f.id])
+        }
+        Spacer()
+        Button("Reuse layout", systemImage: "rectangle.3.group") {
+          change(["action": "add", "after": f.id, "template": f.id])
+        }
+        Spacer()
+        Button("Remove", systemImage: "trash", role: .destructive) {
+          change(["action": "remove", "id": f.id])
+        }.disabled(frames.count < 2)
+      }.labelStyle(.iconOnly).buttonStyle(.borderless)
+      Toggle(
+        "Skip in presentation and PDF",
+        isOn: Binding(
+          get: { f["surface"]["skipped"].bool },
+          set: { change(["action": "update", "id": f.id, "skipped": $0]) }))
+      if root["collection"].text == "deck" {
+        TextField("Section", text: binding(f, "section"))
+        TextField("Speaker notes", text: binding(f, "notes"), axis: .vertical).lineLimit(2...6)
+        Picker("Transition", selection: binding(f, "transition")) {
+          Text("Cut").tag("cut")
+          Text("Fade").tag("fade")
+          Text("Push").tag("push")
+        }
+      }
+    }.textFieldStyle(.roundedBorder)
+  }
+  private func binding(_ f: Payload, _ key: String) -> Binding<String> {
+    Binding(
+      get: {
+        f["surface"][key].exists ? f["surface"][key].text : (key == "transition" ? "cut" : "")
+      },
+      set: { value in
+        _ = s.edit(
+          [
+            "op": "surface", "root": root.id,
+            "edit": ["action": "update", "id": f.id, key: value] as Fields,
+          ], grouping: "\(f.id).\(key)")
+      })
+  }
+  var body: some View {
+    PanelSection(root.name, extra: "plus", action: add) {
+      ScrollView(.horizontal) {
+        LazyHStack {
+          ForEach(frames) { f in
+            Button {
+              s.select(f.id)
+              s.fit(selected: true)
+            } label: {
+              VStack {
+                if let img = ScenePainter().thumbnail(s, source: f.id) {
+                  Image(uiImage: img).resizable().scaledToFit().frame(width: 84, height: 54)
+                }
+                Text(f.name).font(.caption).lineLimit(1)
+              }.frame(width: 88).padding(6).background(
+                active == f.id ? Color.accentColor.opacity(0.14) : Color.clear,
+                in: .rect(cornerRadius: 10)
+              ).opacity(f["surface"]["skipped"].bool ? 0.5 : 1)
+            }.buttonStyle(.plain)
+          }
+        }
+      }.frame(height: 98)
+      if let index = frames.firstIndex(where: { $0.id == active }) { details(frames[index], index) }
+      HStack {
+        Button("Overview") {
+          s.select(root.id)
+          s.fit(selected: true)
+        }
+        Spacer()
+        Button("Arrange") { change(["action": "arrange"]) }
+        Spacer()
+        Button("Present") {
+          position = 0
+          presenting = true
+        }.disabled(visible.isEmpty)
+      }
+    }.fullScreenCover(isPresented: $presenting) {
+      VStack {
+        TabView(selection: $position) {
+          ForEach(Array(visible.enumerated()), id: \.element.id) { i, f in
+            if abs(i - position) <= 1,
+              let image = try? ScenePainter().render(
+                s, selection: [f.id], scale: min(1, 2048 / max(f.frame.width, f.frame.height)))
+            {
+              Image(uiImage: image).resizable().scaledToFit().tag(i)
+            } else {
+              Color.black.tag(i)
+            }
+          }
+        }.tabViewStyle(.page(indexDisplayMode: .never))
+        HStack {
+          Button("Previous", systemImage: "chevron.left") { position -= 1 }.disabled(position == 0)
+          Text("\(position+1) / \(visible.count)")
+          Button("Next", systemImage: "chevron.right") { position += 1 }.disabled(
+            position + 1 >= visible.count)
+          Button("Close", systemImage: "xmark") { presenting = false }
+        }.labelStyle(.iconOnly).buttonStyle(.bordered).padding()
+      }.background(Color.black.ignoresSafeArea()).preferredColorScheme(.dark)
+    }
   }
 }

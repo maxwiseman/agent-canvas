@@ -569,6 +569,26 @@ export class Editor {
 			if (file.size > 20 * 1024 * 1024)
 				throw new Error("Choose an image under 20 MB.");
 			const page = this.page;
+			if (
+				file.type === "application/pdf" ||
+				file.name.toLowerCase().endsWith(".pdf")
+			) {
+				const { packAsset, readPDF } = await import("@/library/import");
+				const asset = await packAsset(this.media, {
+					...(await readPDF(file)),
+					name: file.name,
+					logo: false,
+				});
+				if (
+					!this.canceled &&
+					this.page === page &&
+					this.edit({ op: "import_pdf", asset })
+				) {
+					this.choose("select");
+					this.fit(true);
+				}
+				return;
+			}
 			const bitmap = await createImageBitmap(file);
 			const { width, height } = bitmap;
 			bitmap.close();

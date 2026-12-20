@@ -1,4 +1,4 @@
-mod brand;
+pub(crate) mod brand;
 mod local;
 mod ui;
 use crate::{

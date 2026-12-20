@@ -407,6 +407,13 @@ test("brand PDFs use file parts without putting base64 in messages or saved step
 		height: 280,
 		data_uri: `data:image/png;base64,~${"a".repeat(64)}`,
 		pdf: `data:application/pdf;base64,~${"b".repeat(64)}`,
+		pages: [
+			{
+				width: 280,
+				height: 500,
+				data_uri: `data:image/png;base64,~${"c".repeat(64)}`,
+			},
+		],
 	};
 	const doc = canvas(null, {
 		type: "brand",
@@ -421,7 +428,12 @@ test("brand PDFs use file parts without putting base64 in messages or saved step
 		start,
 		[call("write_guide", { guide: "## Voice" })],
 		undefined,
-		async () => ({ data, mediaType: "application/pdf" }),
+		async (_, view) => {
+			const pdf = doc.pages[0].children[0];
+			expect(pdf.children).toHaveLength(2);
+			expect(view.id).toBe(pdf.children[0].children[0].id);
+			return { data, mediaType: "application/pdf" };
+		},
 		(request) => {
 			received = request.prompt
 				.find((m) => m.role === "user")
@@ -544,4 +556,67 @@ test("invalid tool arguments and rejected edits are displayed without raw inputs
 	);
 	expect(run.trace[0].status).toBe("failed");
 	expect(JSON.stringify(events)).not.toContain("secret");
+});
+test("agent creates, inspects and revises an ordered deck in the shared engine", async () => {
+	const doc = fixture();
+	const first = startRun(doc, doc.agents[0].id, 0, false);
+	const surface = (name: string) => ({
+		name,
+		notes: `Introduce ${name}`,
+		background: "Paper",
+		layers: [
+			{
+				shape: "text",
+				name: "Heading",
+				text: name,
+				size: 90,
+				fill: "Ultramarine",
+				bounds: { x: 100, y: 80, w: 1400, h: 200 },
+			},
+		],
+	});
+	const run = await step(first, [
+		call("design_product", {
+			page: 1,
+			design: {
+				product: "deck",
+				name: "Launch",
+				background: "Paper",
+				layers: [],
+				surfaces: [surface("Cover"), surface("Agenda")],
+			},
+		}),
+	]);
+	const deck = run.draft.pages[0].children.at(-1);
+	expect(deck.collection).toBe("deck");
+	const [a, b] = deck.children;
+	const next = await step(run, [
+		call("edit_surfaces", {
+			root: deck.id,
+			edits: [
+				{ action: "move", id: b.id, index: 0 },
+				{ action: "update", id: a.id, skipped: true },
+				{ action: "add", after: b.id, template: b.id },
+			],
+		}),
+	]);
+	const revised = next.draft.pages[0].children.at(-1);
+	expect(revised.children.map((n) => n.name)).toEqual([
+		"Agenda",
+		"Slide 3",
+		"Cover",
+	]);
+	expect(revised.children[2].surface.skipped).toBe(true);
+	expect(revised.children[1].children[0].id).not.toEqual(b.children[0].id);
+	const edited = await step(next, [
+		call("edit_layers", {
+			edits: [{ op: "update", id: b.children[0].id, text: "Schedule" }],
+		}),
+	]);
+	expect(
+		edited.draft.pages[0].children.at(-1).children[0].children[0].kind.text,
+	).toBe("Schedule");
+	expect(
+		canvas(edited.draft, { type: "preview", root: deck.id, edge: 1024 }).svg,
+	).toContain("Schedule");
 });

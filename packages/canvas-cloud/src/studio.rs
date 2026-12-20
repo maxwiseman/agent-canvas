@@ -28,6 +28,13 @@ pub(crate) enum Command {
     RemoveColor {
         id: Id,
     },
+    Surface {
+        root: Id,
+        edit: canvas_core::SurfaceEdit,
+    },
+    ImportPdf {
+        asset: canvas_core::brand::Asset,
+    },
     AddProduct {
         product: Product,
         origin: Option<Point>,
@@ -211,6 +218,24 @@ impl Command {
                 out["ink"] = json!(s.doc.add_color(name, rgb));
             }
             Self::RemoveColor { id } => s.doc.remove_color(id),
+            Self::Surface { root, edit } => {
+                if s.page().get(root).is_none() {
+                    return Err("Choose a collection on this page.".into());
+                }
+                let id = s.doc.edit_surface(root, edit)?;
+                s.select(id, false);
+            }
+            Self::ImportPdf { asset } => {
+                let mut n = asset.artwork()?;
+                if n.collection != Some(Product::Pdf) {
+                    return Err("Choose a PDF.".into());
+                }
+                if let Some(b) = s.page().content_bounds() {
+                    n.bounds.x = b.right() + 96.;
+                    n.bounds.y = b.y;
+                }
+                s.add(s.page, n)?;
+            }
             Self::AddProduct { product, origin } => {
                 let at = origin.unwrap_or_else(|| {
                     s.page()
@@ -223,7 +248,10 @@ impl Command {
                 {
                     layer.fill = Some(Ink::Swatch(paper.id));
                 }
-                s.add(s.page, layer)?;
+                let id = s.add(s.page, product.start(layer))?;
+                if let Some(first) = s.doc.get(id).and_then(|root| root.surfaces().next()) {
+                    s.select(first.id, false);
+                }
             }
             Self::Draw {
                 kind,

@@ -6,9 +6,19 @@ A design workspace where the project includes the artwork, brand guide, and agen
 
 Start in **Projects** on Mac, web or iOS. Recently opened projects follow your opens across devices for cloud work and on the current device for local work. Loading a thumbnail does not move a project into Recents. Use the three-dot menu to rename, duplicate or delete a project. A cloud deletion removes the project and its history for all of your devices.
 
-Choose **New project** to start from scratch or **Import a brand** to build a guide from up to eight logos, reference images and PDFs. Mark alternate logos as variants and add any brand requirements in the brief. The canvas keeps the reference art and a page for new designs. A PDF shows its first page on the canvas and retains the original file. The combined PDF limit is 20 MiB.
+Choose **New project** to start from scratch or **Import a brand** to build a guide from up to eight logos, reference images and PDFs. Mark alternate logos as variants and add any brand requirements in the brief. The canvas keeps the reference art and a page for new designs. Each PDF becomes a collection of pages and retains its original file. The combined PDF limit is 20 MiB.
 
 **Generate guide** saves the cloud project and sends the selected references, including the PDF pages, to the chosen model. Pip writes an editable design guide and adds the palette to the project. The artwork stays available if the model call fails. On a local project, keep the files on device and run the saved request once a model is connected. A signed-in Mac can also run a local subscription agent.
+
+## Slide decks and multi-page products
+
+Choose **Add product → Slide deck** to start a 1920 × 1080 deck on the current project page. Select a slide to focus it, add blank slides, duplicate one with its notes, or reuse its layers as a fresh layout. Moving artwork on the canvas leaves reading order intact. The navigator changes order and **Arrange** rebuilds the grid with a new row at each section.
+
+**Present** and multi-page PDF output follow that order and omit hidden or skipped frames. Use arrows or Escape on desktop and swipe on iOS. For a whole product PDF, use **Export PDF** on Mac, **Print / PDF** on web, or select the collection in **Overview** and export PDF on iOS. Select an individual frame for a single image.
+
+Carousels use cards, brochures use pages, websites and mobile designs use screens, and new garments start with front and back views. Existing single frames stay intact. Import a PDF through brand setup, the image picker on Mac or web, or **Import PDF** on iOS. New imports support unlocked files up to 20 MB and 128 pages. Each page has a raster reference layer with room for editable overlays. The first image also carries the original PDF for agent review. Reimport older cover-only references to get all pages.
+
+Agents can use `design_product` with ordered `surfaces`, `inspect_canvas` for the frame IDs and `edit_surfaces` to manage the sequence. Use `edit_layers` for frame contents and `preview_artwork` for the overview, a page or the source PDF image. Training trials evaluate one representative frame.
 
 ## Mac quick start
 

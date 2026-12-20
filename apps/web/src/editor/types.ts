@@ -3,6 +3,9 @@ export type Rect = Point & { w: number; h: number };
 export type Ink = { rgb: number } | { swatch: number };
 export type Align = "start" | "center" | "end";
 export type Product =
+	| "deck"
+	| "carousel"
+	| "pdf"
 	| "poster"
 	| "story"
 	| "social"
@@ -13,6 +16,8 @@ export type Product =
 	| "brochure"
 	| "pass";
 export const products: readonly [Product, string, number, number][] = [
+	["deck", "Slide deck", 1920, 1080],
+	["carousel", "Carousel", 1080, 1080],
 	["poster", "Poster", 1200, 1800],
 	["social", "Social post", 1080, 1080],
 	["story", "Story", 1080, 1920],
@@ -81,6 +86,13 @@ export type Layer = {
 	vertical: string;
 	layout: AutoLayout | null;
 	product?: Product;
+	collection?: Product;
+	surface?: {
+		notes: string;
+		section: string;
+		skipped: boolean;
+		transition: "cut" | "fade" | "push";
+	};
 	children?: Layer[];
 };
 export type Note = {

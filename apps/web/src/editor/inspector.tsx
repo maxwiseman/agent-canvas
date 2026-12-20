@@ -20,6 +20,7 @@ import {
 import { useState } from "react";
 import { Flags, LayerIcon } from "./layers";
 import { Checks } from "./rules";
+import { Surfaces } from "./surfaces";
 import {
 	hex,
 	type Ink,
@@ -49,7 +50,7 @@ export function ProductList() {
 				tool: "select",
 				agent: undefined,
 			});
-			e.fit(window.innerWidth < 860);
+			e.fit(true);
 		}
 	}
 	return (
@@ -794,17 +795,20 @@ function Design() {
 	return (
 		<>
 			{n ? (
-				<div className="current-layer">
-					<button
-						type="button"
-						title="Rename layer"
-						onClick={() => e.dialog({ kind: "layer", id: n.id })}
-					>
-						<LayerIcon layer={n} size={16} />
-						<span>{n.name}</span>
-					</button>
-					<Flags layer={n} />
-				</div>
+				<>
+					<Surfaces selection={n} />
+					<div className="current-layer">
+						<button
+							type="button"
+							title="Rename layer"
+							onClick={() => e.dialog({ kind: "layer", id: n.id })}
+						>
+							<LayerIcon layer={n} size={16} />
+							<span>{n.name}</span>
+						</button>
+						<Flags layer={n} />
+					</div>
+				</>
 			) : s.selection.length ? (
 				<Section title={`${s.selection.length} layers`} />
 			) : (

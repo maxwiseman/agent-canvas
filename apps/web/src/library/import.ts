@@ -1,7 +1,9 @@
 import type { Media } from "@/editor/io";
 import type { CanvasDoc, Engine } from "@/editor/types";
 
+type PageImage = { width: number; height: number; data_uri: string };
 type Attachment = {
+	pages?: PageImage[];
 	name: string;
 	data_uri: string;
 	width: number;
@@ -39,22 +41,40 @@ export async function readPDF(file: File) {
 	});
 	try {
 		const doc = await task.promise;
-		const page = await doc.getPage(1);
-		const size = page.getViewport({ scale: 1 });
-		const viewport = page.getViewport({
-			scale: 1280 / Math.max(size.width, size.height),
-		});
+		if (doc.numPages > 128)
+			throw new Error("Choose a PDF with up to 128 pages.");
+		const pages: PageImage[] = [];
+		let bytes = 0;
+		const edge = Math.min(1600, Math.sqrt(80_000_000 / doc.numPages));
 		const canvas = document.createElement("canvas");
-		canvas.width = Math.max(1, Math.round(viewport.width));
-		canvas.height = Math.max(1, Math.round(viewport.height));
-		await page.render({ viewport, canvas, background: "white" }).promise;
+		for (let i = 1; i <= doc.numPages; i++) {
+			const page = await doc.getPage(i);
+			const size = page.getViewport({ scale: 1 });
+			const viewport = page.getViewport({
+				scale: edge / Math.max(size.width, size.height),
+			});
+			canvas.width = Math.max(1, Math.round(viewport.width));
+			canvas.height = Math.max(1, Math.round(viewport.height));
+			await page.render({ viewport, canvas, background: "white" }).promise;
+			const data_uri = canvas.toDataURL("image/jpeg", 0.93);
+			page.cleanup();
+			bytes += data_uri.length;
+			if (bytes > 84 * MB) throw new Error("Use a smaller PDF.");
+			pages.push({ data_uri, width: canvas.width, height: canvas.height });
+		}
+		const [first, ...rest] = pages;
+		if (!first) throw new Error("Empty PDF.");
 		return {
-			data_uri: canvas.toDataURL("image/png"),
-			width: canvas.width,
-			height: canvas.height,
+			...first,
+			pages: rest,
 			pdf: await uri(file.slice(0, file.size, "application/pdf")),
 		};
-	} catch {
+	} catch (error) {
+		if (
+			error instanceof Error &&
+			/^(Choose a PDF|Use a smaller)/.test(error.message)
+		)
+			throw error;
 		throw new Error("Choose a readable, unlocked PDF.");
 	} finally {
 		await task.destroy();
@@ -106,7 +126,11 @@ export async function readReferences(
 	const added: Reference[] = [];
 	let pdfBytes = current.reduce((n, f) => n + (f.pdf ? f.bytes : 0), 0);
 	let total = current.reduce(
-		(n, f) => n + f.data_uri.length + (f.pdf?.length ?? 0),
+		(n, f) =>
+			n +
+			(f.pages ?? []).reduce((sum, p) => sum + p.data_uri.length, 0) +
+			f.data_uri.length +
+			(f.pdf?.length ?? 0),
 		0,
 	);
 	for (const file of files) {
@@ -123,12 +147,30 @@ export async function readReferences(
 			key: crypto.randomUUID(),
 			bytes: file.size,
 		};
-		total += item.data_uri.length + (item.pdf?.length ?? 0);
+		total +=
+			(item.pages ?? []).reduce((sum, p) => sum + p.data_uri.length, 0) +
+			item.data_uri.length +
+			(item.pdf?.length ?? 0);
 		if (total > 124 * MB)
 			throw new Error("Choose smaller files for this project.");
 		added.push(item);
 	}
 	return [...current, ...added];
+}
+export async function packAsset(media: Media, file: Attachment) {
+	const { width, height, name, logo, pdf } = file;
+	const pages: PageImage[] = [];
+	for (const page of file.pages ?? [])
+		pages.push({ ...page, data_uri: await media.pack(page.data_uri) });
+	return {
+		name,
+		width,
+		height,
+		logo,
+		data_uri: await media.pack(file.data_uri),
+		pdf: pdf ? await media.pack(pdf) : undefined,
+		pages: file.pages ? pages : undefined,
+	};
 }
 export async function brand(
 	engine: Engine,
@@ -139,15 +181,7 @@ export async function brand(
 ) {
 	const assets: Attachment[] = [];
 	for (const file of files) {
-		const { width, height, logo, name } = file;
-		assets.push({
-			name,
-			width,
-			height,
-			logo,
-			data_uri: await media.pack(file.data_uri),
-			pdf: file.pdf ? await media.pack(file.pdf) : undefined,
-		});
+		assets.push(await packAsset(media, file));
 	}
 	return engine(null, { type: "brand", name, assets, brief }).document;
 }

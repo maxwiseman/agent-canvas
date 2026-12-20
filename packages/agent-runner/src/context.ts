@@ -29,6 +29,18 @@ export function inspect(
 				radius: n.radius,
 				opacity: n.opacity,
 				product: n.product,
+				collection: n.collection,
+				surface: n.surface
+					? {
+							...n.surface,
+							notes: n.surface.notes.slice(0, n.id === root ? 8000 : 500),
+						}
+					: undefined,
+				surfaces: n.collection
+					? n.children
+							?.filter((c) => c.product === n.collection)
+							.map((c) => c.id)
+					: undefined,
 				parent,
 				bounds: n.bounds,
 				source: n.kind.source,
@@ -85,7 +97,7 @@ export function prompt(run: Run) {
 		return (
 			"Role: fresh trial designer. Make exactly one " +
 			state.product +
-			" with design_product. Independent brief: " +
+			" with design_product. A trial tests one representative frame, so use top-level layers and omit surfaces. Independent brief: " +
 			state.lesson.brief
 		);
 	}
@@ -100,6 +112,7 @@ export function prompt(run: Run) {
 			". You are " +
 			agent.name +
 			". Use the project guide.",
+		"For multi-surface products inspect_canvas lists ordered frame IDs on the collection. Work inside each frame in its own coordinates. Review a collection preview and individual surfaces before finishing. For imported PDFs preview the image layer marked PDF to read the complete original or the enclosing page frame for one page. Add editable layers above the page image.",
 		"Pages: " +
 			JSON.stringify(
 				doc.pages

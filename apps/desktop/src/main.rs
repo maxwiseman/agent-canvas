@@ -7,6 +7,7 @@ mod checks;
 mod cloud;
 mod commands;
 mod comments;
+mod deck;
 mod dialogs;
 mod header;
 mod import;
@@ -45,6 +46,9 @@ fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
     let m = Metrics::new(cx.window_size(), s.layers, s.inspector);
     if s.library.visible {
         return library::view(s, t, cx, m.window);
+    }
+    if let Some(view) = deck::presentation(s, t, m.window) {
+        return view;
     }
     let header = header::header(s, t, m, cx.chrome_insets());
     let content = if let Some(id) = s.active {
@@ -134,6 +138,23 @@ fn main() {
     rune::set_app_id("dev.agentcanvas.desktop");
     let spec = AppSpec {
         scenes: &[
+            ("deck", |s: &mut Studio| {
+                s.add_product(canvas_core::Product::Deck);
+                let first = s.scene().primary().unwrap().id;
+                let root = s.doc().parent(first).unwrap().id;
+                s.edit("Add slides", |scene| {
+                    for _ in 0..2 {
+                        scene.doc.edit_surface(
+                            root,
+                            canvas_core::SurfaceEdit::Add {
+                                after: None,
+                                template: None,
+                            },
+                        )?;
+                    }
+                    Ok(())
+                });
+            }),
             ("settings", |s: &mut Studio| {
                 s.cloud.visible = true;
                 s.cloud.settings = true;

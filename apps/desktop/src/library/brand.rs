@@ -5,10 +5,11 @@ use canvas_core::{Document, Kind, Layer, MAX_DOCUMENT_BYTES, MAX_PDF_BYTES};
 use rune::{FileDialogOptions, Tx};
 use std::path::{Path, PathBuf};
 
-// ImageIO renders the cover only. The original PDF is stored alongside it
-// and sent to the agent in full when this reference is requested.
 #[cfg(target_os = "macos")]
-fn pdf(bytes: &[u8]) -> Result<Layer, String> {
+pub(crate) fn pdf(bytes: &[u8]) -> Result<Layer, String> {
+    if bytes.len() > MAX_PDF_BYTES || !bytes.starts_with(b"%PDF-") {
+        return Err("Choose a valid PDF up to 20 MB.".into());
+    }
     use std::{fs, os::unix::fs::DirBuilderExt, process::Command};
     let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     fs::DirBuilder::new()
@@ -17,29 +18,41 @@ fn pdf(bytes: &[u8]) -> Result<Layer, String> {
         .map_err(|e| e.to_string())?;
     let result = (|| {
         let input = dir.join("source.pdf");
-        let cover = dir.join("cover.png");
         fs::write(&input, bytes).map_err(|e| e.to_string())?;
-        let rendered = Command::new("/usr/bin/sips")
-            .args(["-s", "format", "png", "-Z", "1280"])
-            .arg(&input)
-            .arg("--out")
-            .arg(&cover)
+        let bundled = std::env::current_exe()
+            .ok()
+            .and_then(|p| Some(p.parent()?.parent()?.join("Helpers/canvas-pdf-pages")))
+            .filter(|p| p.is_file());
+        let tool = bundled.unwrap_or_else(|| env!("CANVAS_PDF_TOOL").into());
+        let rendered = Command::new(tool)
+            .arg(&dir)
             .output()
             .map_err(|e| e.to_string())?;
-        if !rendered.status.success() || !cover.is_file() {
-            return Err("Choose a readable, unlocked PDF.".into());
+        if rendered.status.code() == Some(2) {
+            return Err("Use a smaller PDF with up to 128 pages.".into());
         }
-        let mut layer = files::source(&cover, &files::read_file(&cover)?)?;
-        if let Kind::Image { pdf, .. } = &mut layer.kind {
-            *pdf = Some(format!("data:application/pdf;base64,{}", STANDARD.encode(bytes)).into());
+        let count = String::from_utf8_lossy(&rendered.stdout)
+            .parse::<usize>()
+            .map_err(|_| "Choose a readable, unlocked PDF.")?;
+        let mut images = vec![];
+        for i in 0..count {
+            let path = dir.join(format!("{i}.jpg"));
+            let mut layer = files::source(&path, &files::read_file(&path)?)?;
+            if i == 0
+                && let Kind::Image { pdf, .. } = &mut layer.kind
+            {
+                *pdf =
+                    Some(format!("data:application/pdf;base64,{}", STANDARD.encode(bytes)).into());
+            }
+            images.push(layer);
         }
-        Ok(layer)
+        canvas_core::brand::pdf_product("PDF", images)
     })();
     let _ = fs::remove_dir_all(&dir);
     result
 }
 #[cfg(not(target_os = "macos"))]
-fn pdf(_: &[u8]) -> Result<Layer, String> {
+pub(crate) fn pdf(_: &[u8]) -> Result<Layer, String> {
     Err("PDF import is available on Mac, web and iOS.".into())
 }
 
@@ -112,9 +125,11 @@ impl Studio {
         let mut pdf_bytes = 0;
         for item in &self.library.assets {
             size += serde_json::to_vec(&item.artwork).map_or(0, |b| b.len());
-            if let Kind::Image { pdf: Some(pdf), .. } = &item.artwork.kind {
-                pdf_bytes += pdf.len();
-            }
+            item.artwork.visit(&mut |node| {
+                if let Kind::Image { pdf: Some(pdf), .. } = &node.kind {
+                    pdf_bytes += pdf.len();
+                }
+            });
         }
         if let Err(e) = rune::task::spawn("Read brand assets", move || {
             let mut entries = vec![];
@@ -124,9 +139,11 @@ impl Studio {
                 match read_reference(&path) {
                     Ok(item) => {
                         size += serde_json::to_vec(&item.artwork).map_or(0, |b| b.len());
-                        if let Kind::Image { pdf: Some(pdf), .. } = &item.artwork.kind {
-                            pdf_bytes += pdf.len();
-                        }
+                        item.artwork.visit(&mut |node| {
+                            if let Kind::Image { pdf: Some(pdf), .. } = &node.kind {
+                                pdf_bytes += pdf.len();
+                            }
+                        });
                         if size > MAX_DOCUMENT_BYTES - 512_000
                             || pdf_bytes > MAX_PDF_BYTES.div_ceil(3) * 4 + 512
                         {
@@ -168,9 +185,11 @@ mod tests {
         assert!(item.pixels.is_some());
         let doc = canvas_core::brand::from_layers("Onda", vec![(item.artwork, false)], "").unwrap();
         let copy = Document::from_bytes(&doc.to_bytes().unwrap()).unwrap();
+        let product = &copy.pages[0].children[0];
+        assert_eq!(product.surfaces().count(), 2);
         let Kind::Image {
             pdf: Some(file), ..
-        } = &copy.pages[0].children[0].kind
+        } = &product.children[0].children[0].kind
         else {
             panic!("missing source")
         };

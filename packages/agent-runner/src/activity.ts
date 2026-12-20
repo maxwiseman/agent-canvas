@@ -27,6 +27,7 @@ const titles: Record<string, [string, string]> = {
 	inspect_canvas: ["Inspecting layers", "Inspected layers"],
 	inspect_vector: ["Reading vector points", "Read vector points"],
 	preview_artwork: ["Requesting artwork", "Requested artwork"],
+	edit_surfaces: ["Editing surfaces", "Edited surfaces"],
 	edit_layers: ["Editing layers", "Edited layers"],
 	edit_vector: ["Editing vector points", "Edited vector points"],
 	write_guide: ["Updating the design guide", "Updated the design guide"],
@@ -52,6 +53,7 @@ function summary(name: string, input: unknown, output: unknown) {
 	const args = fields(input);
 	const value = fields(output);
 	switch (name) {
+		case "edit_surfaces":
 		case "edit_layers":
 		case "edit_vector":
 			return count(args.edits, "edit");
@@ -62,7 +64,10 @@ function summary(name: string, input: unknown, output: unknown) {
 		case "preview_artwork":
 			return count(args.views, "preview");
 		case "design_product":
-			return count(fields(args.design).layers, "layer");
+			return (
+				count(fields(args.design).surfaces, "surface") ||
+				count(fields(args.design).layers, "layer")
+			);
 		case "write_guide":
 			return count(args.colors, "color");
 		case "check_design":

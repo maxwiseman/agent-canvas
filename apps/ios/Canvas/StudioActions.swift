@@ -12,6 +12,8 @@ struct ProductPreset: Identifiable {
     self.icon = icon
   }
   static let all = [
+    Self("deck", "Slide deck", "1920 × 1080", "rectangle.on.rectangle"),
+    Self("carousel", "Carousel", "1080 × 1080", "square.stack"),
     Self("poster", "Poster", "1200 × 1800", "rectangle.portrait"),
     Self("social", "Social post", "1080 × 1080", "square"),
     Self("story", "Story", "1080 × 1920", "rectangle.portrait.on.rectangle.portrait"),

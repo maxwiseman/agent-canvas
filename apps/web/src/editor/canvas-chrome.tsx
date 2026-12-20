@@ -61,7 +61,7 @@ export function CanvasChrome({
 				hidden
 				type="file"
 				ref={image}
-				accept="image/png,image/webp,image/jpeg"
+				accept="image/png,image/webp,image/jpeg,application/pdf"
 				onChange={(event) => {
 					const file = event.currentTarget.files?.[0];
 					event.currentTarget.value = "";

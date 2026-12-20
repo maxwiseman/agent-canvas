@@ -1,6 +1,5 @@
 use super::{Action, Card, Library, Scope, Sheet, Source, Studio, local::millis};
 use crate::{dialogs, files::Request, icons as i, theme::*, window};
-use canvas_core::Kind;
 use rune::{
     Color, Cx, El, Icon, Pixels, ScrollSpec, TextStyle, Tx, col, el, icon, row, text_input,
 };
@@ -681,7 +680,7 @@ fn sheet(s: &Studio, t: Theme, height: f32) -> Option<El> {
                 .h(h)
                 .scroll(ScrollSpec::default());
             for (j, file) in home.assets.iter().enumerate() {
-                let pdf = matches!(file.artwork.kind, Kind::Image { pdf: Some(_), .. });
+                let pdf = file.artwork.collection == Some(canvas_core::Product::Pdf);
                 let mut thumb = el().size(38., 34.).center().radius(6.).fill(t.field);
                 if let Some(p) = &file.pixels {
                     thumb = thumb.child(fitted(p, 34., 30.));

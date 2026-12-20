@@ -6,8 +6,10 @@ import type { Run } from "./runner";
 import { bounds, design, edits, id, lesson, pathEdit, rule } from "./schema";
 
 const descriptions = {
+	edit_surfaces:
+		"Manage ordered slides, pages, screens, cards or garment sides. root is the collection ID. Use add with optional after ID and template surface ID to reuse a layout with fresh IDs, duplicate to retain notes, move to a zero-based index, update metadata, remove, or arrange the grid. Returns the new order. Use edit_layers to edit individual frames.",
 	preview_artwork:
-		"See the actual rendered artwork in the next model step. Pass page, product, frame, group, linked instance, vector, text or placed image IDs. Select a PDF cover without cropping to read the whole attached PDF. Optional crop in design pixels relative to the top left of the full preview. Garments show flat print artwork.",
+		"See the actual rendered artwork in the next model step. Pass page, product, frame, group, linked instance, vector, text or placed image IDs. Select the image layer marked PDF without cropping to read the whole attached PDF. Optional crop in design pixels relative to the top left of the full preview. Garments show flat print artwork.",
 	inspect_vector:
 		"Read up to 64 exact path points, incoming and outgoing Bézier control points and segment commands, in layer-local px. Page with offset.",
 	edit_vector:
@@ -15,7 +17,7 @@ const descriptions = {
 	inspect_canvas:
 		"Read editable layer IDs, products, colors, text, and parent-relative bounds. Pass a layer ID for its subtree. Use offset to page through results.",
 	design_product:
-		"Create a new editable product beside the existing work. Width by height in px: poster 1200x1800, story 1080x1920, social 1080x1080, brochure 1650x1275, website 1440x1024, mobile 393x852, t_shirt or hoodie 1200x1200, pass 900x450. Layers are ordered back to front. Specify text, size and weight on text layers. Colors use swatch names or #RRGGBB. Use shape logo and a variant source ID for linked artwork.",
+		"Create an editable product. For an ordered deck (1920x1080), carousel (1080 square), brochure, PDF, website, mobile, t_shirt or hoodie, send surfaces in playback order with individual names, colors, editable layers and optional speaker notes, section starts and transitions. Set top-level layers to [] when using surfaces. For garments put Front then Back. Preview the returned collection ID as a contact sheet and surface IDs for detail. Width by height in px: poster 1200x1800, story 1080x1920, social 1080x1080, brochure 1650x1275, website 1440x1024, mobile 393x852, t_shirt or hoodie 1200x1200, pass 900x450. Layers are ordered back to front. Specify text, size and weight on text layers. Colors use swatch names or #RRGGBB. Use shape logo and a variant source ID for linked artwork.",
 	edit_layers:
 		"Apply a single validated set of updates or insertions to existing layers by ID. Bounds use local x, y, w, h. Use a swatch name or hex fill.",
 	add_rule:
@@ -127,6 +129,42 @@ export function designTools(
 
 	return {
 		design_product,
+		edit_surfaces: define(
+			"edit_surfaces",
+			z.object({
+				root: id,
+				edits: z
+					.array(
+						z.discriminatedUnion("action", [
+							z.object({
+								action: z.literal("add"),
+								after: id.optional(),
+								template: id.optional(),
+							}),
+							z.object({ action: z.literal("duplicate"), id }),
+							z.object({
+								action: z.literal("move"),
+								id,
+								index: z.int().nonnegative(),
+							}),
+							z.object({
+								action: z.literal("update"),
+								id,
+								name: z.string().min(1).max(160).optional(),
+								notes: z.string().max(8000).optional(),
+								section: z.string().max(64).optional(),
+								skipped: z.boolean().optional(),
+								transition: z.enum(["cut", "fade", "push"]).optional(),
+							}),
+							z.object({ action: z.literal("remove"), id }),
+							z.object({ action: z.literal("arrange") }),
+						]),
+					)
+					.min(1)
+					.max(64),
+			}),
+			(input) => apply({ type: "surfaces", ...input }),
+		),
 		preview_artwork: define(
 			"preview_artwork",
 			z.object({

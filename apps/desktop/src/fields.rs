@@ -190,6 +190,8 @@ impl ColorTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
     Document,
+    Notes(Id),
+    Section(Id),
     Name(Id),
     Text(Id),
     Number(Id, Property),
@@ -240,6 +242,8 @@ impl Studio {
             Field::Document => d.name.clone(),
             Field::AgentName(id) => d.agent(id)?.name.clone(),
             Field::DesignGuide => d.design_md.clone(),
+            Field::Notes(id) => d.get(id)?.surface.notes.clone(),
+            Field::Section(id) => d.get(id)?.surface.section.clone(),
             Field::Name(id) => d.get(id)?.name.clone(),
             Field::SwatchName(id) => d.swatches.iter().find(|sw| sw.id == id)?.name.clone(),
             Field::Text(id) => {
@@ -295,6 +299,15 @@ impl Studio {
             }),
             Field::Document if !value.is_empty() => self.edit("Rename document", |s| {
                 s.doc.name = value;
+                Ok(())
+            }),
+            Field::Notes(id) | Field::Section(id) => self.edit("Edit slide", |s| {
+                let surface = &mut s.doc.get_mut(id).ok_or("Missing slide")?.surface;
+                if matches!(field, Field::Notes(_)) {
+                    surface.notes = buffer.text.clone()
+                } else {
+                    surface.section = value
+                }
                 Ok(())
             }),
             Field::Name(id) if !value.is_empty() => {
@@ -378,7 +391,7 @@ pub fn input(s: &Studio, style: TextStyle, fg: Color) -> El {
                 tx.instant();
             }
         });
-    if matches!(field, Field::Text(_) | Field::DesignGuide) {
+    if matches!(field, Field::Notes(_) | Field::Text(_) | Field::DesignGuide) {
         input = input.return_inserts_newline(true);
     } else {
         input = input.single_line().align_y(rune::Align::Center);

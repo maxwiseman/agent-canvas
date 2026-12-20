@@ -8,7 +8,17 @@ pub const SETUP: &str = "Brand assets · Guide setup";
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct PageImage {
+    pub width: u32,
+    pub height: u32,
+    pub data_uri: Arc<str>,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Asset {
+    /// Additional pages after the cover. Absent for legacy, cover-only references.
+    #[serde(default)]
+    pub pages: Option<Vec<PageImage>>,
     pub name: String,
     pub data_uri: Arc<str>,
     #[serde(default)]
@@ -32,24 +42,58 @@ fn short(value: &str, default: &str) -> String {
     v.chars().take(36).collect()
 }
 
+pub fn pdf_product(name: &str, images: Vec<Layer>) -> Result<Layer, String> {
+    if !(1..=128).contains(&images.len()) {
+        return Err("Choose a PDF with 1–128 pages.".into());
+    }
+    let frames = images
+        .into_iter()
+        .enumerate()
+        .map(|(i, mut image)| {
+            let mut frame = crate::Product::Pdf
+                .frame(crate::Point::ZERO)
+                .named(format!("Page {}", i + 1));
+            frame.bounds = image.bounds;
+            image.name = format!("PDF artwork {}", i + 1);
+            frame.children.push(image);
+            frame
+        })
+        .collect();
+    Ok(crate::Product::Pdf.collect(crate::Point::ZERO, name, frames))
+}
+
+impl Asset {
+    pub fn artwork(self) -> Result<Layer, String> {
+        let image = |data_uri, pdf, width: u32, height: u32| {
+            if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 64_000_000 {
+                return Err("Choose an image of up to 64 megapixels.".to_owned());
+            }
+            Ok(Layer::new(
+                Kind::Image { data_uri, pdf },
+                Rect::new(0., 0., width as f32, height as f32),
+            ))
+        };
+        if self.pages.is_some() && (self.logo || self.pdf.is_none()) {
+            return Err("Only a PDF can have multiple pages.".into());
+        }
+        let first = image(self.data_uri, self.pdf, self.width, self.height)?;
+        if let Some(pages) = self.pages {
+            let mut images = vec![first];
+            for p in pages {
+                images.push(image(p.data_uri, None, p.width, p.height)?);
+            }
+            pdf_product(&self.name, images)
+        } else {
+            Ok(first.named(self.name))
+        }
+    }
+}
+
 pub fn project(name: &str, assets: Vec<Asset>, brief: &str) -> Result<Document, String> {
     let mut layers = Vec::with_capacity(assets.len());
     for asset in assets {
-        if asset.width == 0
-            || asset.height == 0
-            || u64::from(asset.width) * u64::from(asset.height) > 64_000_000
-        {
-            return Err("Choose an image of up to 64 megapixels.".into());
-        }
-        let image = Layer::new(
-            Kind::Image {
-                data_uri: asset.data_uri,
-                pdf: asset.pdf,
-            },
-            Rect::new(0., 0., asset.width as f32, asset.height as f32),
-        )
-        .named(asset.name);
-        layers.push((image, asset.logo));
+        let logo = asset.logo;
+        layers.push((asset.artwork()?, logo));
     }
     from_layers(name, layers, brief)
 }
@@ -78,7 +122,17 @@ pub fn from_layers(
     let mut doc = Document::new(name);
     doc.pages[0].name = "Brand assets".into();
     let columns = if assets.len() <= 4 { 2 } else { 3 };
+    let mut assets = assets;
+    assets.sort_by_key(|(a, _)| a.collection.is_some());
+    let mut bottom = 0f32;
     for (i, (mut image, logo)) in assets.into_iter().enumerate() {
+        if image.collection == Some(crate::Product::Pdf) {
+            image.bounds.y = bottom;
+            bottom = image.bounds.bottom() + 96.;
+            assign(&mut doc, &mut image);
+            doc.pages[0].children.push(image);
+            continue;
+        }
         let scale = 448. / image.bounds.w.max(image.bounds.h);
         let (w, h) = (
             (image.bounds.w * scale).max(1.),
@@ -90,6 +144,7 @@ pub fn from_layers(
             w,
             h,
         );
+        bottom = bottom.max(bounds.bottom() + 96.);
         if logo && matches!(image.kind, Kind::Image { pdf: Some(_), .. }) {
             return Err("Use an image or vector as a logo. PDFs are reference documents.".into());
         }
@@ -179,6 +234,7 @@ mod tests {
     #[test]
     fn imports_logo_variants_and_references_before_a_guide_exists() {
         let logo = Asset {
+            pages: None,
             name: "Mark".into(),
             data_uri: "data:image/png;base64,AAAA".into(),
             pdf: None,

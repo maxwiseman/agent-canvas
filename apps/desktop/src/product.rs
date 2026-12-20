@@ -19,9 +19,15 @@ impl Studio {
         {
             layer.fill = Some(Ink::Swatch(s.id));
         }
-        self.edit("Add product", |s| s.add(s.page, layer).map(|_| ()));
+        self.edit("Add product", |s| {
+            let id = s.add(s.page, product.start(layer))?;
+            if let Some(first) = s.doc.get(id).and_then(|root| root.surfaces().next()) {
+                s.select(first.id, false);
+            }
+            Ok(())
+        });
         self.choose(crate::state::Tool::Select);
-        self.fit(false);
+        self.fit(product.multiple());
     }
 }
 

@@ -38,6 +38,7 @@ pub struct Studio {
     pub inspector: bool,
     pub assets: bool,
     pub grid: bool,
+    pub presenting: Option<(Id, Id)>,
     pub flat: bool,
     pub folds: bool,
     pub checks: bool,
@@ -116,6 +117,7 @@ impl Studio {
             inspector: true,
             assets: false,
             grid: true,
+            presenting: None,
             flat: false,
             folds: true,
             checks: false,
@@ -158,6 +160,14 @@ impl Studio {
         }
     }
     pub fn reconcile(&mut self) {
+        if let Some((root, id)) = self.presenting
+            && !self
+                .doc()
+                .get(root)
+                .is_some_and(|n| n.playback().any(|f| f.id == id))
+        {
+            self.presenting = None;
+        }
         self.bots
             .retain(|b| self.editor.scene.doc.agent(b.id).is_some());
         if self.active.is_some_and(|id| self.doc().agent(id).is_none()) {

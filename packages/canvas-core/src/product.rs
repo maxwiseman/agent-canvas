@@ -16,10 +16,15 @@ pub enum Product {
     TShirt,
     Hoodie,
     Pass,
+    Deck,
+    Carousel,
+    Pdf,
 }
 
 impl Product {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
+        Self::Deck,
+        Self::Carousel,
         Self::Poster,
         Self::Social,
         Self::Story,
@@ -32,6 +37,9 @@ impl Product {
     ];
     pub fn name(self) -> &'static str {
         match self {
+            Self::Deck => "Slide deck",
+            Self::Carousel => "Carousel",
+            Self::Pdf => "PDF",
             Self::Poster => "Poster",
             Self::Social => "Social post",
             Self::Story => "Story",
@@ -45,6 +53,9 @@ impl Product {
     }
     pub fn dimensions(self) -> (u32, u32) {
         match self {
+            Self::Deck => (1920, 1080),
+            Self::Carousel => (1080, 1080),
+            Self::Pdf => (816, 1056),
             Self::Poster => (1200, 1800),
             Self::Social => (1080, 1080),
             Self::Story => (1080, 1920),

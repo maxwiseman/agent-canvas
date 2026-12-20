@@ -84,6 +84,10 @@ enum Action {
     Lint {
         root: Option<Id>,
     },
+    Surfaces {
+        root: Id,
+        edits: Vec<canvas_core::SurfaceEdit>,
+    },
     Product {
         page: Id,
         design: Design,
@@ -135,6 +139,21 @@ struct Design {
     name: String,
     background: String,
     layers: Vec<Mark>,
+    #[serde(default)]
+    surfaces: Vec<Panel>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Panel {
+    name: String,
+    background: String,
+    layers: Vec<Mark>,
+    #[serde(default)]
+    notes: String,
+    #[serde(default)]
+    section: String,
+    #[serde(default)]
+    transition: canvas_core::Transition,
 }
 
 // Colors specified by hex are linked to the matching project swatch, if any.
@@ -457,7 +476,18 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
             doc = changes::apply(&doc, &changes)?;
         }
         Action::Lint { root } => return Ok(json!({"reports":assess(&doc,root)?})),
-        Action::Product { page, design } => {
+        Action::Surfaces { root, edits } => {
+            if !(1..=64).contains(&edits.len()) {
+                return Err("Choose 1–64 surface edits.".into());
+            }
+            let mut ids = vec![];
+            for edit in edits {
+                ids.push(doc.edit_surface(root, edit)?);
+            }
+            let frames: Vec<_> = doc.get(root).unwrap().surfaces().map(|f| f.id).collect();
+            result = json!({"edited":ids,"surfaces":frames});
+        }
+        Action::Product { page, mut design } => {
             let p = doc
                 .pages
                 .iter()
@@ -466,9 +496,42 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
             let origin = p
                 .content_bounds()
                 .map_or(Point::ZERO, |r| Point::new(r.right() + 96., r.y));
-            let frame = design.frame(&doc, origin)?;
+            let product = design.product;
+            let name = design.name.clone();
+            let panels = std::mem::take(&mut design.surfaces);
+            let frame = if panels.is_empty() {
+                let first = design.frame(&doc, origin)?;
+                if product.multiple() {
+                    let mut c = product.start(first);
+                    c.name = name;
+                    c
+                } else {
+                    first
+                }
+            } else {
+                if !product.multiple() || panels.len() > 64 || !design.layers.is_empty() {
+                    return Err("Use up to 64 surfaces on a multi-surface product and leave top-level layers empty.".into());
+                }
+                let mut frames = vec![];
+                for p in panels {
+                    let mut f = Design {
+                        product,
+                        name: p.name,
+                        background: p.background,
+                        layers: p.layers,
+                        surfaces: vec![],
+                    }
+                    .frame(&doc, Point::ZERO)?;
+                    f.surface.notes = p.notes;
+                    f.surface.section = p.section;
+                    f.surface.transition = p.transition;
+                    frames.push(f);
+                }
+                product.collect(origin, &name, frames)
+            };
             let id = doc.insert(page, frame)?;
-            result = json!({"id":id,"reports":assess(&doc,Some(id))?});
+            let ids: Vec<_> = doc.get(id).unwrap().surfaces().map(|f| f.id).collect();
+            result = json!({"id":id,"surfaces":ids,"reports":assess(&doc,Some(id))?});
         }
         Action::Edit { edits } => {
             if !(1..=100).contains(&edits.len()) {

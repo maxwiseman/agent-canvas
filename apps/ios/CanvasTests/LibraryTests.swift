@@ -99,7 +99,10 @@ import UIKit
     #expect(try await BrowserProject.image(doc) != nil)
     let file = try await ImageLibrary().portable(doc, client: nil)
     let restored = try Payload(data: file)
-    let first = try #require(restored.pages.first?.children.first)
+    let product = try #require(
+      restored.pages.first?.children.first(where: { $0["collection"].text == "pdf" }))
+    #expect(product.children.count == 2)
+    let first = try #require(product.children.first?.children.first)
     #expect(first["kind"]["pdf"].text == "data:application/pdf;base64," + pdf.base64EncodedString())
   }
 

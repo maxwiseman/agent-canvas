@@ -117,7 +117,8 @@ struct CloudTests {
     let reopened = CanvasClient(client.login)
     #expect(await reopened.cache.read(cover) == guide.image.base64EncodedData())
     let portable = try await ImageLibrary().portable(doc, client: reopened)
-    let page = try #require(try Payload(data: portable).pages.first?.children.first)
+    let page = try #require(
+      try Payload(data: portable).pages.first?.children.first?.children.first?.children.first)
     #expect(page["kind"]["pdf"].text == "data:application/pdf;base64," + pdf.base64EncodedString())
     #expect(await reopened.cache.read(source) == pdf.base64EncodedData())
     try await reopened.change(head, action: .delete, name: "")

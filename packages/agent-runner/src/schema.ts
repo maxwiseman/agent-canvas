@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const id = z.int().positive();
 export const product = z.enum([
+	"deck",
+	"carousel",
+	"pdf",
 	"poster",
 	"brochure",
 	"social",
@@ -68,7 +71,21 @@ export const design = z.object({
 	product,
 	name: label,
 	background: label,
-	layers: z.array(mark).min(1).max(120),
+	layers: z.array(mark).max(120),
+	surfaces: z
+		.array(
+			z.object({
+				name: label,
+				background: label,
+				layers: z.array(mark).min(1).max(120),
+				notes: z.string().max(8000).optional(),
+				section: z.string().max(64).optional(),
+				transition: z.enum(["cut", "fade", "push"]).optional(),
+			}),
+		)
+		.min(1)
+		.max(64)
+		.optional(),
 });
 export const edits = z
 	.array(

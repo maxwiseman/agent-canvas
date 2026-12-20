@@ -618,6 +618,16 @@ impl Studio {
         }
     }
     pub fn capture(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
+        if self.presenting.is_some() {
+            match e.key {
+                Key::Escape => self.presenting = None,
+                Key::Left | Key::Up => self.step_slide(-1),
+                Key::Right | Key::Down | Key::Enter => self.step_slide(1),
+                Key::Text(ref key) if key == " " => self.step_slide(1),
+                _ => {}
+            }
+            return true;
+        }
         if e.key == Key::Escape {
             if self.comment.take().is_some() {
                 tx.blur();

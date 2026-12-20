@@ -422,7 +422,10 @@ impl Studio {
             title: "Place images".into(),
             ..Default::default()
         }
-        .filter("Images and vectors", &["png", "jpg", "jpeg", "webp", "svg"]);
+        .filter(
+            "Images, vectors and PDFs",
+            &["png", "jpg", "jpeg", "webp", "svg", "pdf"],
+        );
         tx.open_files(options, |s: &mut Studio, result, _| match result {
             Ok(Some(paths)) => s.import_files(&paths, None),
             Err(e) => s.error = Some(e.to_string()),
@@ -496,10 +499,17 @@ impl Studio {
         } else {
             size * (0.75 / cam.zoom)
         };
+        let pages = layers.iter().any(|n| n.collection.is_some());
         self.edit("Place image", |scene| {
             let mut selection = vec![];
             for (i, mut layer) in layers.into_iter().enumerate() {
                 let b = layer.bounds;
+                if layer.collection.is_some() {
+                    layer.bounds.x = center.x - b.w / 2.;
+                    layer.bounds.y = center.y - b.h / 2.;
+                    selection.push(scene.add(scene.page, layer)?);
+                    continue;
+                }
                 let scale = (max.x / b.w).min(max.y / b.h).min(1.);
                 let offset = Point::new(24., 24.) * (i as f32);
                 layer.resize(
@@ -512,9 +522,18 @@ impl Studio {
             Ok(())
         });
         self.reveal();
+        if pages {
+            self.fit(true)
+        }
     }
 }
 pub(crate) fn source(path: &Path, bytes: &[u8]) -> Result<Layer, String> {
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    {
+        return crate::library::brand::pdf(bytes);
+    }
     if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))

@@ -35,7 +35,17 @@ function selection(run: Run): Preview[] {
 	const target = layers(run.draft).find((item) => item.node.id === id)?.node;
 	if (!target) return [];
 	if (importingBrand(run)) {
-		return target.children?.slice(0, 8).map((n) => ({ id: n.id })) ?? [];
+		return (
+			target.children?.slice(0, 8).map((n) => {
+				const original =
+					n.collection === "pdf"
+						? n.children
+								?.flatMap((f) => f.children ?? [])
+								.find((child) => child.kind.pdf)
+						: undefined;
+				return { id: original?.id ?? n.id };
+			}) ?? []
+		);
 	}
 	// A page can contain unrelated work. Let the agent explicitly request it.
 	return target.kind.type === "page" ? [] : [{ id: target.id }];

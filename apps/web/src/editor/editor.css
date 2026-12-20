@@ -1981,3 +1981,112 @@ body:has(.studio) > .top {
 		padding-inline: 16px;
 	}
 }
+.studio .surface-strip {
+	display: grid;
+	gap: 2px;
+	max-height: 222px;
+	overflow: auto;
+	& button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		border-radius: 8px;
+		padding: 6px;
+		min-width: 0;
+		color: var(--muted);
+	}
+	& button:hover {
+		background: var(--hover);
+	}
+	& button[aria-pressed="true"] {
+		background: var(--chosen);
+		color: var(--ink);
+	}
+	& span {
+		width: 50px;
+		height: 30px;
+		flex: none;
+	}
+	& strong {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-weight: 500;
+	}
+}
+.studio .surface-actions {
+	display: flex;
+	gap: 4px;
+	justify-content: space-between;
+	& button:has(> svg + *) {
+		flex: 1;
+	}
+	& button:not([aria-label]) {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		border-radius: 7px;
+		padding: 8px;
+		background: var(--soft);
+	}
+	& button:not([aria-label]):hover {
+		background: var(--hover);
+	}
+}
+.studio .slide-meta {
+	display: grid;
+	gap: 6px;
+	& :is(input, textarea, select) {
+		width: 100%;
+		background: var(--soft);
+		border: 0;
+		padding: 8px;
+		color: inherit;
+		border-radius: 7px;
+		font: inherit;
+	}
+}
+.studio .present-product {
+	width: 100vw;
+	height: 100dvh;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: black;
+	color: white;
+	overflow: hidden;
+	& > div {
+		height: calc(100% - 48px);
+	}
+	& footer {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		height: 48px;
+		background: var(--panel);
+		color: var(--ink);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		& [data-effect="fade"] {
+			animation: slide-in 0.24s;
+		}
+		& [data-effect="push"] {
+			animation:
+				slide-in 0.24s,
+				slide-push 0.24s;
+		}
+	}
+}
+@keyframes slide-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes slide-push {
+	from {
+		transform: translateX(8%);
+	}
+}

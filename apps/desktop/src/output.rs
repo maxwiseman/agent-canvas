@@ -46,6 +46,42 @@ impl Output {
         if format == Format::Svg {
             return Ok(self.artwork.svg(&self.doc, self.scale).into_bytes());
         }
+        if format == Format::Pdf
+            && let [root] = self.artwork.layers.as_slice()
+            && root.collection.is_some()
+        {
+            let mut pages = vec![];
+            for frame in root.playback() {
+                let mut f = frame.clone();
+                f.bounds.x = 0.;
+                f.bounds.y = 0.;
+                let size = f.bounds.size();
+                let page = Output {
+                    doc: self.doc.clone(),
+                    images: self.images.clone(),
+                    artwork: Artwork {
+                        name: f.name.clone(),
+                        size,
+                        layers: vec![f],
+                    },
+                    scale: self.scale,
+                    flat: self.flat,
+                    folds: self.folds,
+                };
+                let jpg = page.encode(Format::Jpeg)?;
+                let (w, h) = image::ImageReader::with_format(
+                    std::io::Cursor::new(&jpg),
+                    image::ImageFormat::Jpeg,
+                )
+                .into_dimensions()
+                .map_err(|e| e.to_string())?;
+                pages.push((jpg, w, h, size));
+            }
+            if pages.is_empty() {
+                return Err("Include at least one page.".into());
+            }
+            return Ok(print_pdf(pages));
+        }
         let size = self.artwork.size;
         let pixels = size * self.scale;
         let (w, h) = (pixels.x.ceil(), pixels.y.ceil());
@@ -90,7 +126,7 @@ impl Output {
         }
         .map_err(|e| e.to_string())?;
         if format == Format::Pdf {
-            return Ok(print_pdf(&output, w, h, size));
+            return Ok(print_pdf(vec![(output, w, h, size)]));
         }
         Ok(output)
     }
@@ -98,37 +134,51 @@ impl Output {
 
 /// One image per page, with 96 design units to the inch. Increasing the export
 /// scale raises print resolution while preserving the physical page dimensions.
-fn print_pdf(jpeg: &[u8], w: u32, h: u32, size: Point) -> Vec<u8> {
-    let (pw, ph) = (size.x * 0.75, size.y * 0.75);
+fn print_pdf(pages: Vec<(Vec<u8>, u32, u32, Point)>) -> Vec<u8> {
     let mut bytes = b"%PDF-1.4\n%\xC2\xA5\xC2\xB1\n".to_vec();
     let mut offsets = vec![];
-    let content = format!("q {pw} 0 0 {ph} 0 0 cm /Render Do Q\n");
+    let kids = (0..pages.len())
+        .map(|i| format!("{} 0 R", 3 + i * 3))
+        .collect::<Vec<_>>()
+        .join(" ");
     for body in [
-        "<< /Type /Catalog /Pages 2 0 R >>".into(),
-        "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".into(),
-        format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw} {ph}] /Resources << /XObject << /Render 5 0 R >> >> /Contents 4 0 R >>"
-        ),
-        format!(
-            "<< /Length {} >>\nstream\n{content}endstream",
-            content.len()
-        ),
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        format!("<< /Type /Pages /Count {} /Kids [{kids}] >>", pages.len()),
     ] {
         offsets.push(bytes.len());
         writeln!(bytes, "{} 0 obj\n{body}\nendobj", offsets.len()).unwrap();
     }
-    offsets.push(bytes.len());
-    writeln!(bytes,"5 0 obj\n<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream",jpeg.len()).unwrap();
-    bytes.extend_from_slice(jpeg);
-    bytes.extend_from_slice(b"\nendstream\nendobj\n");
+    for (jpeg, w, h, size) in pages {
+        let (pw, ph) = (size.x * 0.75, size.y * 0.75);
+        let image = offsets.len() + 3;
+        let stream = image - 1;
+        let content = format!("q {pw} 0 0 {ph} 0 0 cm /Render Do Q\n");
+        for body in [
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw} {ph}] /Resources << /XObject << /Render {image} 0 R >> >> /Contents {stream} 0 R >>"
+            ),
+            format!(
+                "<< /Length {} >>\nstream\n{content}endstream",
+                content.len()
+            ),
+        ] {
+            offsets.push(bytes.len());
+            writeln!(bytes, "{} 0 obj\n{body}\nendobj", offsets.len()).unwrap();
+        }
+        offsets.push(bytes.len());
+        writeln!(bytes,"{image} 0 obj\n<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream",jpeg.len()).unwrap();
+        bytes.extend_from_slice(&jpeg);
+        bytes.extend_from_slice(b"\nendstream\nendobj\n");
+    }
+    let count = offsets.len() + 1;
     let xref = bytes.len();
-    writeln!(bytes, "xref\n0 6\n0000000000 65535 f ").unwrap();
+    writeln!(bytes, "xref\n0 {count}\n0000000000 65535 f ").unwrap();
     for offset in offsets {
         writeln!(bytes, "{offset:010} 00000 n ").unwrap();
     }
     writeln!(
         bytes,
-        "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+        "trailer\n<< /Size {count} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
     )
     .unwrap();
     bytes

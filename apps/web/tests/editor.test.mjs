@@ -513,3 +513,40 @@ test("asset thumbnails use isolated Rust previews and leave the active export al
 	expect(text).not.toContain("Design Festival");
 	expect(await svg()).toEqual(before);
 });
+test("PDF pages stay ordered and editable through import, undo and media packing", async () => {
+	const e = client();
+	const pdf = readFileSync(
+		new URL("./fixtures/brand.pdf", import.meta.url),
+	).toString("base64");
+	const file = `data:application/pdf;base64,${pdf}`;
+	const a = { width: 500, height: 280, data_uri: "data:image/png;base64,AAAA" };
+	const b = { width: 280, height: 500, data_uri: "data:image/png;base64,BBBB" };
+	expect(
+		e.edit({
+			op: "import_pdf",
+			asset: { name: "Brand", ...a, pdf: file, pages: [b] },
+		}),
+	).toBeTruthy();
+	const root = e.primary;
+	expect(root.collection).toBe("pdf");
+	expect(root.children.map((n) => n.bounds.w)).toEqual([500, 280]);
+	const id = root.children[1].id;
+	e.edit({
+		op: "surface",
+		root: root.id,
+		edit: { action: "move", id, index: 0 },
+	});
+	expect(e.primary.id).toBe(id);
+	expect(e.viewPage().children.at(-1).children[0].id).toBe(id);
+	e.history();
+	expect(e.viewPage().children.at(-1).children[1].id).toBe(id);
+	const media = new Media(false);
+	const packed = await media.compact(e.doc);
+	const copy = await media.unpack(packed);
+	expect(copy.pages[0].children.at(-1).children[0].children[0].kind.pdf).toBe(
+		file,
+	);
+	expect(
+		copy.pages[0].children.at(-1).children[1].children[0].kind.data_uri,
+	).toBe(b.data_uri);
+});

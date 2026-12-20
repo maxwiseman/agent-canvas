@@ -178,6 +178,10 @@ pub struct Layer {
     pub kind: Kind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<crate::Product>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<crate::Product>,
+    #[serde(default, skip_serializing_if = "crate::Surface::empty")]
+    pub surface: crate::Surface,
     pub bounds: Rect,
     pub fill: Option<Ink>,
     pub gradient: Option<Gradient>,
@@ -224,6 +228,8 @@ impl Layer {
             stroke,
             clip,
             product: None,
+            collection: None,
+            surface: Default::default(),
             gradient: None,
             shadow: None,
             opacity: 1.,
@@ -674,6 +680,10 @@ impl Document {
                 || n.name.trim().is_empty()
                 || !n.bounds.is_valid()
                 || n.product.is_some() && !n.kind.frame()
+                || n.collection
+                    .is_some_and(|p| !p.multiple() || !matches!(n.kind, Kind::Section))
+                || n.surface.notes.len() > 32_768
+                || n.surface.section.len() > 256
                 || matches!(n.kind, Kind::Page) != (depth == 0)
                 || (depth == 0 && n.bounds.origin() != Point::ZERO)
                 || (!n.kind.container() && (!n.children.is_empty() || n.layout.is_some()))

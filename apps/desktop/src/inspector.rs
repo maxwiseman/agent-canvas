@@ -36,6 +36,11 @@ pub fn panel(s: &Studio, t: Theme, m: Metrics) -> El {
     });
     if let Some(n) = selected {
         list = list.child(selection(s, t, n));
+        if let Some((root, frame)) = s.doc().collection_for(n.id) {
+            list = list
+                .child(t.rule())
+                .child(crate::deck::controls(s, t, root, frame));
+        }
         let single = s.scene().selection.len() == 1;
         if s.scene().editable() {
             if single {
@@ -126,6 +131,9 @@ fn product_glyph(p: Product) -> &'static Icon {
         Product::Mobile => &i::PHONE,
         Product::Story => &i::PAGE,
         Product::Website => &i::SCREEN,
+        Product::Deck => &i::SCREEN,
+        Product::Carousel => &i::LAYERS,
+        Product::Pdf => &i::PAGE,
         Product::Pass => &i::PASS,
         Product::Brochure => &i::BOOK,
     }

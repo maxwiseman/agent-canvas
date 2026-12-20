@@ -15,6 +15,13 @@ export type Layer = {
 		[key: string]: unknown;
 	};
 	product?: string;
+	collection?: string;
+	surface?: {
+		notes: string;
+		section: string;
+		skipped: boolean;
+		transition: "cut" | "fade" | "push";
+	};
 	bounds: { x: number; y: number; w: number; h: number };
 	fill?: { rgb?: number; swatch?: number };
 	stroke?: unknown;

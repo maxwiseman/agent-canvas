@@ -19,6 +19,8 @@ mod layout;
 pub mod lint;
 pub mod markdown;
 mod product;
+mod surfaces;
+pub use surfaces::*;
 mod vector;
 pub use product::*;
 

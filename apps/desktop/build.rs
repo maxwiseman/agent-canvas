@@ -4,6 +4,29 @@ use naga::{ShaderStage, back::wgsl, front::glsl, valid};
 use std::{env, fs, path::PathBuf};
 
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=macos/PdfPages.m");
+        let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+        let target = dir.ancestors().nth(3).unwrap().join("canvas-pdf-pages");
+        assert!(
+            std::process::Command::new("xcrun")
+                .args([
+                    "clang",
+                    "-fobjc-arc",
+                    "-framework",
+                    "AppKit",
+                    "-framework",
+                    "PDFKit",
+                    "macos/PdfPages.m",
+                    "-o"
+                ])
+                .arg(&target)
+                .status()
+                .expect("Compile PDF helper")
+                .success()
+        );
+        println!("cargo:rustc-env=CANVAS_PDF_TOOL={}", target.display());
+    }
     let path = "../web/public/materials/portrait.glsl";
     println!("cargo:rerun-if-changed={path}");
     let material = fs::read_to_string(path).expect("shared portrait shader");

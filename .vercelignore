@@ -1,6 +1,9 @@
 target/
 apps/desktop/
-packages/canvas-core/
+apps/ios/
+packages/canvas-ios/
+packages/canvas-core/src/
+packages/canvas-core/examples/
 packages/canvas-cloud/
 Cargo.*
 .agents/

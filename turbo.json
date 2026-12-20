@@ -57,5 +57,10 @@
 		"VERCEL_PROJECT_PRODUCTION_URL",
 		"VERCEL_URL"
 	],
-	"globalDependencies": [".env*", "apps/*/.env*", "packages/*/.env*"]
+	"globalDependencies": [
+		".env*",
+		"apps/*/.env*",
+		"packages/*/.env*",
+		"packages/canvas-core/models.json"
+	]
 }

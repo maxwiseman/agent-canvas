@@ -86,10 +86,34 @@ pub struct Preview {
     next: u64,
     pub text: String,
     pub activity: String,
+    pub trace: Vec<canvas_core::ToolActivity>,
     pub mood: crate::avatar::Mood,
 }
 
 impl Preview {
+    pub fn activity(&mut self, data: &Value) {
+        if data["reset"] == true {
+            self.text.clear();
+            self.trace
+                .truncate(data["traceLength"].as_u64().unwrap_or(0) as usize);
+        }
+        if let Some(i) = data["index"].as_u64().map(|i| i as usize)
+            && i < 128
+            && i <= self.trace.len()
+            && let Ok(item) =
+                serde_json::from_value::<canvas_core::ToolActivity>(data["item"].clone())
+        {
+            if i == self.trace.len() {
+                self.trace.push(item);
+            } else {
+                self.trace[i] = item;
+            }
+        }
+        let tool = data["tool"].as_str();
+        let phase = data["phase"].as_str();
+        self.mood = crate::avatar::Mood::during(tool, phase);
+        self.activity = crate::avatar::Mood::caption(tool, phase).to_owned();
+    }
     pub fn consume(&mut self, frame: &Value) {
         let Some(sequence) = frame["sequence"].as_u64() else {
             return;
@@ -109,15 +133,7 @@ impl Preview {
                 }
             }
             Some("data-activity") => {
-                let data = &chunk["data"];
-                if data["reset"] == true {
-                    self.text.clear();
-                }
-                self.mood =
-                    crate::avatar::Mood::during(data["tool"].as_str(), data["phase"].as_str());
-                self.activity =
-                    crate::avatar::Mood::caption(data["tool"].as_str(), data["phase"].as_str())
-                        .to_owned();
+                self.activity(&chunk["data"]);
             }
             _ => {}
         }
@@ -349,6 +365,25 @@ mod tests {
         p.consume(&json!({"sequence":6,"chunk":{"type":"text-delta","delta":"Done"}}));
         p.consume(&json!({"sequence":5,"chunk":{"type":"data-activity","data":{"tool":"inspect_canvas"}}}));
         assert_eq!(p.mood, Mood::Reply);
+    }
+
+    #[test]
+    fn trace_replay_replaces_rows_and_discards_an_interrupted_step() {
+        let mut p = Preview::default();
+        for (seq, index, status) in [
+            (0, 0, "running"),
+            (1, 0, "complete"),
+            (0, 0, "running"),
+            (2, 1, "running"),
+        ] {
+            p.consume(&json!({"sequence":seq,"chunk":{"type":"data-activity","data":{
+                "index":index, "item":{"tool":"inspect_canvas","status":status,"title":"Layers","detail":""}
+            }}}));
+        }
+        assert_eq!(p.trace.len(), 2);
+        p.consume(&json!({"sequence":3,"chunk":{"type":"data-activity","data":{"reset":true,"traceLength":1}}}));
+        assert_eq!(p.trace.len(), 1);
+        assert_eq!(p.trace[0].status, canvas_core::ToolStatus::Complete);
     }
 
     #[test]

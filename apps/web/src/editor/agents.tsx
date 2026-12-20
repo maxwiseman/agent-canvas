@@ -1,3 +1,4 @@
+import { canContinue, pauseCaption } from "@agent-canvas/runner/activity";
 import {
 	ArrowUp,
 	CircleCheck,
@@ -18,6 +19,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChatSummary, Reference } from "./chat-reference";
 import { Markdown } from "./markdown";
+import { ToolTrace } from "./tool-trace";
 import { type Agent, models, type Note, type Point } from "./types";
 import { Avatar, Confirm, IconButton, Segments, useEditor, Window } from "./ui";
 
@@ -77,8 +79,10 @@ function Message({
 	const TargetIcon = target && target.kind.type !== "page" ? Layers : File;
 	const state = s.cloud?.messages.get(`${agent.id}.${index}`);
 	const live = state?.status === "starting" || state?.status === "running";
+	const paused = canContinue(note);
 	const waiting =
-		!note.answer && !pin?.resolved && !pin?.replies.at(-1)?.from_agent;
+		!pin?.resolved &&
+		(paused || (!note.answer && !pin?.replies.at(-1)?.from_agent));
 	function visit() {
 		if (!pin) return;
 		const { page, layer } = pin.anchor;
@@ -111,6 +115,10 @@ function Message({
 					)}
 				</div>
 			)}
+			<ToolTrace
+				items={[...(note.trace ?? []), ...(state?.trace ?? [])]}
+				compact={!!inThread || !!s.floating}
+			/>
 			{pin?.replies.map((reply, i) =>
 				reply.from_agent ? (
 					<Markdown
@@ -124,7 +132,10 @@ function Message({
 					</p>
 				),
 			)}
-			{note.answer && <Markdown engine={e.engine} text={note.answer} />}
+			{note.answer && (!live || !paused) && (
+				<Markdown engine={e.engine} text={note.answer} />
+			)}
+			{!live && note.pause && <p className="subtle">{pauseCaption(note)}</p>}
 			{live &&
 				waiting &&
 				(state.reply ? (
@@ -146,7 +157,9 @@ function Message({
 						? "Retry agent"
 						: state?.status === "conflict"
 							? "Retry on current design"
-							: `Ask ${agent.name}`}
+							: paused
+								? "Continue"
+								: `Ask ${agent.name}`}
 				</button>
 			)}
 		</article>
@@ -232,6 +245,17 @@ export function Chat({
 	const [summary, toggle] = useState(
 		() => typeof window !== "undefined" && window.innerWidth >= 860,
 	);
+	// The reference pane becomes a full-screen sheet at this breakpoint.
+	// Resizing a window must never present the sheet over an open chat.
+	useLayoutEffect(() => {
+		if (floating) return;
+		const wide = window.matchMedia("(min-width: 860px)");
+		function resize() {
+			if (!wide.matches) toggle(false);
+		}
+		wide.addEventListener("change", resize);
+		return () => wide.removeEventListener("change", resize);
+	}, [floating]);
 	const follow = useRef(true);
 	const send = canRun(a, !!e.room);
 	const model = a.model;

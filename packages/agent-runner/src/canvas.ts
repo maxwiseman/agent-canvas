@@ -25,7 +25,19 @@ export type Layer = {
 	hidden: boolean;
 	locked: boolean;
 };
+export type Pause = {
+	reason: "budget" | "steps" | "tokens" | "length";
+	key: string;
+};
+export type ToolActivity = {
+	tool: string;
+	status: "running" | "complete" | "failed";
+	title: string;
+	detail: string;
+};
 export type Note = {
+	pause?: Pause;
+	trace?: ToolActivity[];
 	text: string;
 	context: string;
 	layer: number | null;

@@ -13,7 +13,7 @@ fn main() {
             .into(),
     )
     .unwrap();
-    doc.agent_mut(trainer).unwrap().notes.push(Note{
+    doc.agent_mut(trainer).unwrap().notes.push(Note{pause:None,trace:vec![],
         text:"The smallest poster type is too small. Require at least 48px for all text on posters. Learn that rule and make another festival poster.".into(),
         context:"Campaign / Poster".into(),layer:Some(20),feedback:true,answer:None,pin:None,
     });

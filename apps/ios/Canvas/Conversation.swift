@@ -209,7 +209,7 @@ struct Conversation: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 18) {
           ForEach(Array(notes.enumerated()), id: \.offset) { i, note in
-            NoteBubble(s: s, agent: agent, note: note, index: i)
+            NoteBubble(s: s, agent: agent, note: note, index: i, compact: pip)
           }
           Color.clear.frame(height: 1).id("end")
         }.padding(.horizontal, 3).padding(.vertical, 8)
@@ -327,10 +327,16 @@ struct NoteBubble: View {
   let note: Payload
   let index: Int
   var inThread = false
+  var compact = false
   private var pin: Payload { note["pin"] }
   private var replies: [Payload] { pin["replies"].array }
 
   var body: some View {
+    let run = s.room?.progress(agent.id, index)
+    let active = run?.active == true
+    let stream = run.flatMap { s.room?.streams[$0.id] }
+    let paused = note.canContinue
+    let unanswered = !note["answer"].exists && replies.last?["from_agent"].bool != true
     VStack(alignment: .leading, spacing: 12) {
       line(note["text"].text, fromAgent: false)
       if !inThread {
@@ -352,16 +358,18 @@ struct NoteBubble: View {
           }
         }.font(.caption).foregroundStyle(.secondary).padding(.top, -6)
       }
+      ToolTrace(items: note["trace"].array + (stream?.trace ?? []), compact: compact || inThread)
       ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
         line(reply["text"].text, fromAgent: reply["from_agent"].bool)
       }
-      if note["answer"].exists { line(note["answer"].text, fromAgent: true) }
-      if let room = s.room, !agent.local, !note["answer"].exists, !pin["resolved"].bool,
-        replies.last?["from_agent"].bool != true
-      {
-        let run = room.progress(agent.id, index)
-        if let run, run.active {
-          let stream = room.streams[run.id]
+      if note["answer"].exists, !active || !paused {
+        line(note["answer"].text, fromAgent: true)
+      }
+      if !active, let caption = note.pauseCaption {
+        Text(caption).font(.subheadline).foregroundStyle(.secondary)
+      }
+      if let room = s.room, !agent.local, !pin["resolved"].bool, unanswered || paused {
+        if active {
           if let stream, !stream.text.isEmpty {
             line(stream.text, fromAgent: true)
           } else {
@@ -373,8 +381,8 @@ struct NoteBubble: View {
             }
           }
         } else {
-          Button(run == nil ? "Send to \(agent.name)" : "Try again", systemImage: "arrow.up.circle")
-          {
+          let label = paused ? "Continue" : (run == nil ? "Send to \(agent.name)" : "Try again")
+          Button(label, systemImage: paused ? "play.circle" : "arrow.up.circle") {
             room.run(agent.id, index: index)
           }.font(.subheadline).disabled(room.conflict)
         }

@@ -36,6 +36,7 @@ pub struct Bot {
 
 pub struct Studio {
     pub library: crate::library::Library,
+    pub trace_expansion: std::collections::HashMap<(Id, usize, usize), bool>,
     pub editor: Editor,
     pub cloud: crate::cloud::Cloud,
     pub handle: Option<rune::AppHandle<Studio>>,
@@ -113,6 +114,7 @@ impl Studio {
             .collect();
         Self {
             library: Default::default(),
+            trace_expansion: Default::default(),
             cloud: Default::default(),
             editor: Editor::new(doc),
             handle: None,

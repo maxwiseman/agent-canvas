@@ -18,6 +18,10 @@ pub struct Agent {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Note {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause: Option<Pause>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trace: Vec<ToolActivity>,
     pub feedback: bool,
     pub text: String,
     pub context: String,
@@ -26,6 +30,63 @@ pub struct Note {
     pub layer: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<Comment>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Pause {
+    pub reason: PauseReason,
+    pub key: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PauseReason {
+    Budget,
+    Steps,
+    Tokens,
+    Length,
+}
+
+/// Public activity contains only tool names and short, allowlisted summaries.
+/// Inputs, model messages and raw tool outputs belong to private checkpoints.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ToolActivity {
+    pub tool: String,
+    pub title: String,
+    pub status: ToolStatus,
+    pub detail: String,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolStatus {
+    Running,
+    Complete,
+    Failed,
+}
+
+pub const LEGACY_PAUSE: &str = "I kept the edits so far. I reached the run limit before finishing.";
+impl Note {
+    pub fn can_continue(&self) -> bool {
+        self.pause.is_some()
+            || self.answer.as_deref() == Some(LEGACY_PAUSE)
+            || self
+                .pin
+                .as_ref()
+                .and_then(|p| p.replies.last())
+                .is_some_and(|r| r.from_agent && r.text == LEGACY_PAUSE)
+    }
+    pub fn pause_caption(&self) -> Option<&'static str> {
+        Some(match self.pause.as_ref()?.reason {
+            PauseReason::Budget => "Paused near the $1 estimate. Your changes are saved.",
+            PauseReason::Steps => "Paused after a long sequence of tools. Your changes are saved.",
+            PauseReason::Tokens => "Paused at the context limit. Your changes are saved.",
+            PauseReason::Length => {
+                "The model ran out of room for its response. Your changes are saved."
+            }
+        })
+    }
 }
 
 impl Document {
@@ -174,6 +235,8 @@ impl Document {
         profile.notes.push(Note {
             text,
             answer: None,
+            trace: vec![],
+            pause: None,
             context,
             layer: Some(anchor.layer.unwrap_or(anchor.page)),
             feedback: profile.trainer,

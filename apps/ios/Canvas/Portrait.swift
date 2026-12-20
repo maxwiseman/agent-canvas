@@ -91,7 +91,7 @@ extension Studio {
       }
     }
     if let i = agent["notes"].array.indices.last,
-      let last = room.progress(agent.id, i), ["failed", "conflict"].contains(last.status)
+      let last = room.progress(agent.id, i), ["failed", "conflict", "paused"].contains(last.status)
     {
       return .paused
     }

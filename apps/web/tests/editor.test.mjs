@@ -129,6 +129,35 @@ test("ordered chat chunks only display once after reconnect", () => {
 	expect(preview.mood).toBe("reply");
 });
 
+test("tool events replace a running row, ignore replays and roll back interrupted steps", () => {
+	const stream = new StreamText();
+	const update = (seq, index, status) => {
+		const item = {
+			tool: "inspect_canvas",
+			title: "Layers",
+			detail: "",
+			status,
+		};
+		stream.accept(seq, { type: "data-activity", data: { item, index } });
+	};
+	update(0, 0, "running");
+	update(1, 0, "complete");
+	update(0, 0, "running");
+	update(2, 1, "running");
+	update(3, 9, "running");
+	expect(stream.trace.map((row) => row.status)).toEqual([
+		"complete",
+		"running",
+	]);
+	stream.accept(4, {
+		type: "data-activity",
+		data: { reset: true, traceLength: 1 },
+	});
+	expect(stream.trace.map((row) => row.status)).toEqual(["complete"]);
+	update(5, 1, "failed");
+	expect(stream.trace.map((row) => row.status)).toEqual(["complete", "failed"]);
+});
+
 test("room restores missed changes after inactivity and preserves a competing edit", async () => {
 	const e = client();
 	const sockets = [];

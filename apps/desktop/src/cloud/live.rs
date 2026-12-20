@@ -61,6 +61,17 @@ pub enum Progress<'a> {
 }
 
 impl Cloud {
+    pub fn trace(&self, id: canvas_core::Id, index: usize) -> &[canvas_core::ToolActivity] {
+        if self.running == Some((id, index)) && self.local_id.is_some() {
+            return &self.local_trace;
+        }
+        self.runs
+            .iter()
+            .find(|r| r.key() == Some((id, index)))
+            .filter(|r| r.pending() || r.status == "failed")
+            .and_then(|r| self.previews.get(&r.id))
+            .map_or(&[], |p| p.trace.as_slice())
+    }
     pub fn visible_window(&self) -> bool {
         self.live.focused && !self.live.hidden
     }

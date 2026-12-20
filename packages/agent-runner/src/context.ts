@@ -106,6 +106,9 @@ export function prompt(run: Run) {
 					.slice(0, 12)
 					.map((p) => ({ id: p.id, name: p.name.slice(0, 120) })),
 			),
+		run.continued
+			? "The user chose Continue on a partially completed request. Inspect the current project and preserve the edits already made. Do not recreate completed artwork."
+			: "",
 		"Recent conversation: " +
 			JSON.stringify(
 				agent.notes?.slice(Math.max(0, run.note - 5), run.note).map((n) => ({

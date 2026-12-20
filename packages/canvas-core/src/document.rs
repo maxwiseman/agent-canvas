@@ -618,6 +618,21 @@ impl Document {
                     n.text.trim().is_empty()
                         || n.text.len() > 100_000
                         || n.answer.as_ref().is_some_and(|s| s.len() > 100_000)
+                        || n.pause.as_ref().is_some_and(|p| {
+                            p.key.len() != 36
+                                || !p.key.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+                                || n.answer.is_some()
+                        })
+                        || n.trace.len() > 128
+                        || n.trace.iter().any(|item| {
+                            item.tool.len() > 64
+                                || item.title.len() > 160
+                                || item.detail.len() > 160
+                                || !item
+                                    .tool
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                        })
                 })
             {
                 return Err("Agents need a name and notes of at most 100,000 bytes.".into());

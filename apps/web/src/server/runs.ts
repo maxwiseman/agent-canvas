@@ -1,7 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { frames, runs, usage } from "@agent-canvas/db/schema/projects";
 import { CanvasError } from "@agent-canvas/runner/canvas";
-import { type Run, startRun } from "@agent-canvas/runner/runner";
+import {
+	type Checkpoint,
+	continueRun,
+	type Run,
+} from "@agent-canvas/runner/runner";
 import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { start } from "workflow/api";
 import { HookConflictError } from "workflow/errors";
@@ -125,6 +129,7 @@ export async function runAgent(
 		.where(and(eq(runs.projectId, projectId), eq(runs.id, id)));
 	if (
 		prior?.status === "complete" ||
+		prior?.status === "paused" ||
 		(prior?.status === "running" && prior.workflowId)
 	)
 		return runStatus(ownerId, projectId, id);
@@ -141,7 +146,40 @@ export async function runAgent(
 	if (!record) {
 		let run: Run;
 		try {
-			run = startRun(project.document, input.agentId, input.note, false);
+			const note = project.document.agents?.find((a) => a.id === input.agentId)
+				?.notes?.[input.note];
+			let checkpoint: Checkpoint | undefined;
+			let changed = false;
+			if (
+				note?.pause &&
+				/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(note.pause.key)
+			) {
+				// A client-provided key cannot grant access to any other project or turn.
+				const [saved] = await db
+					.select({ brief: runs.brief, revision: runs.resultRevision })
+					.from(runs)
+					.where(
+						and(
+							eq(runs.id, note.pause.key),
+							eq(runs.projectId, projectId),
+							eq(runs.agentId, String(input.agentId)),
+							eq(runs.note, input.note),
+							eq(runs.status, "paused"),
+						),
+					);
+				if (saved?.brief) {
+					checkpoint = JSON.parse(saved.brief);
+					changed = saved.revision !== project.revision;
+				}
+			}
+			run = continueRun(
+				project.document,
+				input.agentId,
+				input.note,
+				false,
+				checkpoint,
+				changed,
+			);
 		} catch (e) {
 			if (e instanceof CanvasError) throw new HttpError(422, e.message);
 			throw e;
@@ -165,13 +203,30 @@ export async function runAgent(
 			.returning();
 		if (!created) return runStatus(ownerId, projectId, id);
 		record = created;
+		// The new row now owns its copy of the private model state.
+		const priorKey = project.document.agents?.find(
+			(a) => a.id === input.agentId,
+		)?.notes?.[input.note]?.pause?.key;
+		if (priorKey)
+			await db
+				.update(runs)
+				.set({ brief: null })
+				.where(
+					and(
+						eq(runs.projectId, projectId),
+						eq(runs.agentId, run.agentId),
+						eq(runs.note, run.note),
+						eq(runs.status, "paused"),
+						sql`${runs.id}::text = ${priorKey}`,
+					),
+				);
 		// Keep a short reconnect window. Completed chats live on the canvas.
 		await db
 			.delete(frames)
 			.where(
 				and(
 					lt(frames.createdAt, new Date(Date.now() - 86_400_000)),
-					sql`${frames.runId} in (select id from agent_run where project_id=${projectId}::uuid and status='complete')`,
+					sql`${frames.runId} in (select id from agent_run where project_id=${projectId}::uuid and status in ('complete','paused'))`,
 				),
 			);
 	} else if (record.status === "failed") {

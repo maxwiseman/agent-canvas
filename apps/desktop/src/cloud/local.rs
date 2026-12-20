@@ -5,7 +5,11 @@ use super::{chatgpt, network};
 use crate::avatar::Mood;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
-pub struct Update(pub String, pub Mood);
+pub struct Update(
+    pub String,
+    pub Mood,
+    pub Option<Vec<canvas_core::ToolActivity>>,
+);
 use canvas_core::{Document, Id};
 use serde_json::{Value, json};
 use std::{
@@ -79,6 +83,7 @@ pub fn resume_for(doc: &Document, identity: &str) -> Option<(Id, usize)> {
     for agent in doc.agents.iter().filter(|a| a.model.local()) {
         for (index, note) in agent.notes.iter().enumerate().rev().take(8) {
             if note.answer.is_none()
+                && note.pause.is_none()
                 && note
                     .pin
                     .as_ref()
@@ -117,18 +122,19 @@ fn read_stream(
                 show(Update(
                     Mood::caption(tool, None).to_owned(),
                     Mood::during(tool, None),
+                    None,
                 ));
             }
             Some("response.output_text.delta") => {
                 text.push_str(event["delta"].as_str().unwrap_or(""));
                 if last.elapsed() > Duration::from_millis(80) {
-                    show(Update(text.clone(), Mood::Reply));
+                    show(Update(text.clone(), Mood::Reply, None));
                     last = Instant::now();
                 }
             }
             Some("response.completed") => {
                 if !text.is_empty() {
-                    show(Update(text, Mood::Reply));
+                    show(Update(text, Mood::Reply, None));
                 }
                 raw.push('\n');
                 return Ok(raw);
@@ -219,6 +225,17 @@ pub fn run(
         |payload, show| request(payload, auth, show),
         &mut show,
     )?;
+    // Only a user-triggered Continue can start the next spending window. The
+    // previous path still recovers a crash between the last step and app commit.
+    if result
+        .agent(agent)
+        .and_then(|a| a.notes.get(index))
+        .is_some_and(|n| n.pause.is_some())
+    {
+        let next = checkpoint_path(&result, agent, index, &auth.identity)?;
+        let bytes = fs::read(&path).map_err(|_| FAILED)?;
+        crate::files::write_file(&next, &bytes)?;
+    }
     Ok(Completion {
         document: result,
         path,
@@ -272,7 +289,8 @@ fn drive(
         let init =
             json!({"document":doc,"agentId":agent,"note":index,"model":model,"resume":resume});
         send(&mut pipe, &init)?;
-        for _ in 0..180 {
+        let mut timeline = super::room::Preview::default();
+        for _ in 0..640 {
             let mut line = String::new();
             (&mut reader)
                 .take(MAX_FRAME)
@@ -281,10 +299,21 @@ fn drive(
             let mut packet: Value = serde_json::from_str(&line).map_err(|_| FAILED)?;
             match packet["type"].as_str() {
                 Some("phase") => {
+                    timeline.trace =
+                        serde_json::from_value(packet["trace"].take()).unwrap_or_default();
                     let phase = packet["phase"].as_str();
                     show(Update(
                         Mood::caption(None, phase).to_owned(),
                         Mood::during(None, phase),
+                        Some(timeline.trace.clone()),
+                    ));
+                }
+                Some("activity") => {
+                    timeline.activity(&packet);
+                    show(Update(
+                        timeline.activity.clone(),
+                        timeline.mood,
+                        Some(timeline.trace.clone()),
                     ));
                 }
                 Some("preview") => {
@@ -374,6 +403,8 @@ mod tests {
             feedback: false,
             context: "Page".into(),
             answer: None,
+            trace: vec![],
+            pause: None,
             pin: None,
         });
         (doc, agent)

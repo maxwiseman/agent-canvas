@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { legacyPause } from "../src/activity";
 import { engine } from "../src/canvas";
 import { prompt } from "../src/context";
 import { defaultModel, models } from "../src/models";
-import { advance, startRun } from "../src/runner";
+import { advance, continueRun, estimatedMicros, startRun } from "../src/runner";
 
 const canvas = engine(
 	readFileSync(
@@ -431,4 +432,116 @@ test("brand PDFs use file parts without putting base64 in messages or saved step
 	expect(received.data.data).toBe(data);
 	expect(received.filename).toEndWith(".pdf");
 	expect(JSON.stringify(result)).not.toContain(data);
+});
+test("Astra can go past the old 25-cent cutoff and Continue preserves work and pending previews", async () => {
+	const doc = fixture();
+	const id = doc.agents[0].id;
+	const old = startRun(doc, id, 0, false);
+	old.inputTokens = 32_000;
+	const inspected = await step(old, [call("inspect_canvas", { root: 20 })]);
+	expect(estimatedMicros(inspected)).toBeGreaterThan(250_000);
+	expect(inspected.pause).toBeUndefined();
+	inspected.inputTokens = 125_000;
+	const events = [];
+	const paused = await step(
+		inspected,
+		[trial(80), call("preview_artwork", { views: [{ id: 20 }] })],
+		(e) => events.push(e),
+	);
+	expect(paused.pause.reason).toBe("budget");
+	expect(paused.done).toBe(false);
+	expect(await advance(paused, { canvas })).toBe(paused);
+	const saved = canvas(paused.draft, { type: "validate" }).document;
+	const note = saved.agents[0].notes[0];
+	expect(note.pause).toEqual(paused.pause);
+	expect(note.pin.replies).toEqual([]);
+	expect(note.trace.map((t) => [t.tool, t.status])).toEqual([
+		["inspect_canvas", "complete"],
+		["design_product", "complete"],
+		["preview_artwork", "complete"],
+	]);
+	expect(events.filter((e) => e.data?.item?.status === "running").length).toBe(
+		2,
+	);
+	expect(events.filter((e) => e.data?.item?.status === "complete").length).toBe(
+		2,
+	);
+	expect(JSON.stringify(events)).not.toContain("Festival");
+	expect(JSON.stringify(events)).not.toContain("toolCallId");
+	const edited = structuredClone(saved);
+	edited.agents[0].notes[0].pin.replies.push({
+		from_agent: false,
+		text: "Make it twice as wide instead.",
+	});
+	const current = continueRun(edited, id, 0, false, paused, true);
+	expect(current.history.at(-1).content).toContain(
+		"Make it twice as wide instead.",
+	);
+	const resumed = continueRun(saved, id, 0, false, paused);
+	expect(resumed.history.length).toBeGreaterThan(2);
+	expect(resumed.views).toEqual([{ id: 20 }]);
+	expect(resumed.step).toBe(0);
+	expect(estimatedMicros(resumed)).toBe(0);
+	const answer = await step(resumed, message("Done."), undefined, async () => ({
+		data: "iVBORw0KGgo=",
+		mediaType: "image/png",
+	}));
+	expect(answer.done).toBe(true);
+	expect(answer.draft.pages).toEqual(saved.pages);
+	const answered = answer.draft.agents[0].notes[0];
+	expect(answered.pause).toBeUndefined();
+	expect(answered.pin.replies[0].text).toBe("Done.");
+	expect(answered.trace.length).toBe(3);
+	expect(saved.agents[0].notes[0].pause).toEqual(paused.pause);
+	expect(
+		continueRun(saved, id, 0, false, {
+			...paused,
+			pause: { ...paused.pause, key: crypto.randomUUID() },
+		}).history,
+	).toEqual([]);
+});
+test("trainer spend spans the lesson and trial, with the trial resuming in isolation", async () => {
+	const doc = fixture();
+	const id = doc.agents[1].id;
+	const run = startRun(doc, id, 0, false);
+	run.inputTokens = 125_000;
+	const paused = await step(run, [lesson("Make this readable")]);
+	expect(paused.phase).toBe("trial");
+	expect(paused.pause?.reason).toBe("budget");
+	const next = continueRun(paused.draft, id, 0, false, paused);
+	expect(next.phase).toBe("trial");
+	expect(next.history).toEqual([]);
+	expect(prompt(next)).not.toContain(doc.agents[1].notes[0].text);
+	const done = await step(next, [trial(64)]);
+	expect(done.done).toBe(true);
+	expect(done.draft.agents[1].notes[0].answer).toContain("verified");
+});
+test("previous limit replies can continue, real answers cannot be double billed", async () => {
+	const doc = fixture();
+	const a = doc.agents[0];
+	a.notes[0].pin.replies.push({ text: legacyPause, from_agent: true });
+	const run = startRun(doc, a.id, 0, false);
+	expect(prompt(run)).toContain("partially completed");
+	const answer = await step(run, message("Reviewed."));
+	expect(answer.draft.agents[0].notes[0].pin.replies).toEqual([
+		{ text: "Reviewed.", from_agent: true },
+	]);
+	expect(() => startRun(answer.draft, a.id, 0, false)).toThrow(
+		"Already answered",
+	);
+});
+test("invalid tool arguments and rejected edits are displayed without raw inputs", async () => {
+	const doc = fixture();
+	const events = [];
+	const run = await step(
+		startRun(doc, doc.agents[0].id, 0, false),
+		[
+			call("edit_layers", {
+				edits: [{ op: "update", id: 9999, name: "secret" }],
+			}),
+		],
+		(e) => events.push(e),
+	);
+	expect(run.trace[0].status).toBe("failed");
+	expect(JSON.stringify(events)).not.toContain("secret");
 });

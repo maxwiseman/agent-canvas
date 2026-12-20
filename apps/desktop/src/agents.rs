@@ -1,4 +1,5 @@
 //! The tab and canvas popover share one project conversation.
+mod trace;
 use crate::{
     fields::{self, Field},
     icons as i,
@@ -34,6 +35,8 @@ impl Studio {
             profile.notes.push(Note {
                 text,
                 answer: None,
+                trace: vec![],
+                pause: None,
                 context,
                 layer,
                 feedback: profile.trainer,
@@ -506,6 +509,7 @@ impl Messages {
                     .child(self.user(format!("user-{index}"), &note.text))
                     .children(self.actions(s, agent, index, note)),
             );
+        turn = turn.children(self.trace(s, id, index, note));
         if let Some(pin) = &note.pin {
             for (n, reply) in pin.replies.iter().enumerate() {
                 let key = format!("reply-{}-{n}", pin.id);
@@ -517,9 +521,16 @@ impl Messages {
             }
         }
         let answer_key = format!("answer-{index}");
-        if let Some(text) = &note.answer {
-            turn = turn.child(self.reply(answer_key, text));
-        } else if s.cloud.queued(id, index) {
+        let live = s.cloud.queued(id, index);
+        if !live && let Some(caption) = note.pause_caption() {
+            turn = turn.child(t.caption(caption).w_full().wrap());
+        }
+        if let Some(text) = &note.answer
+            && (!note.can_continue() || !live)
+        {
+            turn = turn.child(self.reply(answer_key.clone(), text));
+        }
+        if live {
             use crate::cloud::Progress;
             turn = turn.child(match s.cloud.progress(id, index) {
                 Progress::Reply(text) => self.reply(answer_key, text),
@@ -544,10 +555,11 @@ impl Messages {
                     ),
             });
         } else if connected
-            && note
-                .pin
-                .as_ref()
-                .is_none_or(|p| !p.resolved && !p.replies.last().is_some_and(|r| r.from_agent))
+            && (note.answer.is_none() || note.can_continue())
+            && note.pin.as_ref().is_none_or(|p| {
+                !p.resolved
+                    && (note.can_continue() || !p.replies.last().is_some_and(|r| r.from_agent))
+            })
         {
             let problem = s.cloud.agent_error(id, index);
             if let Some(error) = problem {
@@ -555,6 +567,8 @@ impl Messages {
             }
             let label = if problem.is_some() {
                 "Retry"
+            } else if note.can_continue() {
+                "Continue"
             } else {
                 "Send to agent"
             };

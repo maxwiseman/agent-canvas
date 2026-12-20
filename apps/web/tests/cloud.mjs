@@ -630,6 +630,21 @@ async function brandTest(token) {
 	const result = await (
 		await expect(request(project, "GET", undefined, token), 200)
 	).json();
+	const trace = result.document.agents[0].notes[0].trace;
+	assert.ok(
+		trace?.some(
+			(call) => call.tool === "write_guide" && call.status === "complete",
+		),
+	);
+	for (const call of trace) {
+		assert.deepEqual(Object.keys(call).sort(), [
+			"detail",
+			"status",
+			"title",
+			"tool",
+		]);
+	}
+	console.log("PASS saved tool activity without raw arguments or results");
 	const guide = result.document.design_md;
 	assert.ok(guide.length > 150);
 	if (withPDF) {

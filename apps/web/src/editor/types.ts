@@ -84,6 +84,8 @@ export type Layer = {
 	children?: Layer[];
 };
 export type Note = {
+	pause?: import("@agent-canvas/runner/canvas").Pause;
+	trace?: import("@agent-canvas/runner/canvas").ToolActivity[];
 	text: string;
 	answer?: string;
 	context: string;
@@ -196,7 +198,7 @@ export type Run = {
 	revision?: number;
 	agentId: string;
 	note: number;
-	status: "running" | "complete" | "failed" | "conflict";
+	status: "running" | "complete" | "failed" | "conflict" | "paused";
 	phase: string;
 	step: number;
 };

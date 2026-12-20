@@ -70,7 +70,7 @@ async function perform(id: string, ticket: string, expected: number) {
 		throw new Error("Missing run state.");
 	const run: Run = { ...JSON.parse(row.brief), draft: JSON.parse(row.draft) };
 	if (run.local || run.step !== expected) throw new Error("Invalid run state.");
-	if (run.done) {
+	if (run.done || run.pause) {
 		const base = await versionAt(user, row.projectId, row.baseRevision);
 		const edits = difference(base.document, run.draft);
 		try {
@@ -87,13 +87,20 @@ async function perform(id: string, ticket: string, expected: number) {
 			await db
 				.update(runs)
 				.set({
-					status: "complete",
+					status: run.pause ? "paused" : "complete",
 					resultRevision: saved.revision,
 					updatedAt: new Date(),
-					brief: null,
+					brief: run.pause ? row.brief : null,
 					draft: null,
 				})
 				.where(active(id, ticket));
+			console.info("Design task saved", {
+				phase: run.phase,
+				step: run.step,
+				stop: run.pause?.reason ?? "complete",
+				inputTokens: run.inputTokens,
+				outputTokens: run.outputTokens,
+			});
 		} catch (e) {
 			if (!(e instanceof HttpError && e.status === 409)) throw e;
 			// The conflicting design remains available for review alongside the
@@ -114,11 +121,13 @@ async function perform(id: string, ticket: string, expected: number) {
 			step: run.step,
 			attempt: run.attempt,
 			reset: true,
+			traceLength: run.trace?.length ?? 0,
 		},
 	});
 	const { draft, ...state } = await advance(run, {
 		canvas: agentCanvas,
 		render: previewFor(user),
+		pauseKey: id,
 		emit: output.emit,
 		signal: AbortSignal.timeout(180000),
 	});

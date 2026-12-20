@@ -1,3 +1,4 @@
+import type { ToolActivity } from "@agent-canvas/runner/canvas";
 import { action, type Mood } from "./activity";
 import { diff, merge, patch } from "./engine";
 import { api, Problem } from "./io";
@@ -27,7 +28,14 @@ type Entry = {
 type Chunk = {
 	type: string;
 	delta?: string;
-	data?: { reset?: boolean; phase?: string; tool?: string };
+	data?: {
+		reset?: boolean;
+		tool?: string;
+		phase?: string;
+		traceLength?: number;
+		item?: ToolActivity;
+		index?: number;
+	};
 };
 type Frame =
 	| { type: "ack"; mutationId: string; head: Head }
@@ -49,6 +57,7 @@ export class StreamText {
 	next = 0;
 	text = "";
 	label = "";
+	trace: ToolActivity[] = [];
 	mood?: Mood;
 	accept(sequence: number, chunk: Chunk) {
 		if (sequence < this.next) return;
@@ -58,7 +67,22 @@ export class StreamText {
 			this.mood = "reply";
 		}
 		if (chunk.type === "data-activity") {
-			if (chunk.data?.reset) this.text = "";
+			if (chunk.data?.reset) {
+				this.text = "";
+				this.trace = this.trace.slice(0, chunk.data.traceLength ?? 0);
+			}
+			const { index, item } = chunk.data ?? {};
+			if (
+				item &&
+				index !== undefined &&
+				index >= 0 &&
+				index <= this.trace.length &&
+				index < 128
+			) {
+				const copy = this.trace.slice();
+				copy[index] = item;
+				this.trace = copy;
+			}
 			[this.mood, this.label] = action(chunk.data?.tool, chunk.data?.phase);
 		}
 	}
@@ -560,10 +584,10 @@ export class Room {
 				? "inspect"
 				: status === "running"
 					? (live?.mood ?? action(undefined, r?.phase)[0])
-					: status === "failed" || status === "conflict"
+					: status === "failed" || status === "conflict" || status === "paused"
 						? "paused"
 						: "idle";
-		return { status, progress, reply: live?.text, mood };
+		return { status, progress, reply: live?.text, trace: live?.trace, mood };
 	}
 	async agent(agentId: number, note: number) {
 		const key = `${agentId}.${note}`;

@@ -86,18 +86,40 @@ fn demo_messages(s: &mut Studio, pip: bool) {
     let agent = s.editor.scene.doc.agents.last_mut().unwrap();
     agent.notes=vec![
         canvas_core::Note{
-            text:"Create a design reference based on the current designs".into(),
+            pause:None,trace:vec![],text:"Create a design reference based on the current designs".into(),
             answer:Some("I added a reference to the design guide using the festival poster, social post, and pass. The guide covers the type hierarchy, color palette, and spacing around the Forma mark.".into()),
             context:"Campaign".into(),layer:Some(page),feedback:true,pin:None,
         },
         canvas_core::Note{
-            text:"What about typography?".into(),
+            pause:None,trace:vec![],text:"What about typography?".into(),
             answer:Some("The poster uses Helvetica Neue. The large wordmark sets the scale, and the smaller text groups the dates and location along the bottom edge.".into()),
             context:"Campaign / Poster".into(),layer:Some(20),feedback:false,pin:None,
         },
     ];
 }
 
+fn demo_trace(s: &mut Studio, pip: bool) {
+    demo_messages(s, pip);
+    let agent = s.editor.scene.doc.agents.last_mut().unwrap();
+    for (tool, title, detail) in [
+        ("inspect_canvas", "Inspected layers", "32 layers"),
+        ("preview_artwork", "Requested artwork", "3 previews"),
+        ("write_guide", "Updated the design guide", "4 colors"),
+    ] {
+        agent.notes[0].trace.push(canvas_core::ToolActivity {
+            tool: tool.into(),
+            title: title.into(),
+            detail: detail.into(),
+            status: canvas_core::ToolStatus::Complete,
+        });
+    }
+    if pip {
+        agent.notes.truncate(1);
+        agent.notes[0].answer = Some("The design guide is up to date.".into());
+    } else {
+        s.trace_expansion.insert((agent.id, 0, 1), true);
+    }
+}
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "--render") {
@@ -142,6 +164,8 @@ fn main() {
             ("library-new", |s| library::demo(s, Some(false))),
             ("library-brand", |s| library::demo(s, Some(true))),
             ("conversation", |s| demo_messages(s, false)),
+            ("trace", |s| demo_trace(s, false)),
+            ("trace-pip", |s| demo_trace(s, true)),
             ("markdown", |s| {
                 demo_messages(s, false);
                 let notes = &mut s.editor.scene.doc.agents.last_mut().unwrap().notes;

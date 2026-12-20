@@ -5,7 +5,7 @@ import { createInterface } from "node:readline";
 import { createOpenAI } from "@ai-sdk/openai";
 import binary from "../../../apps/web/public/canvas.wasm" with { type: "file" };
 import { engine } from "./canvas";
-import { advance, type Run, startRun } from "./runner";
+import { advance, continueRun, type Run } from "./runner";
 
 const input = createInterface({
 	input: process.stdin,
@@ -25,8 +25,14 @@ function send(value: unknown) {
 async function main() {
 	const init = await receive();
 	const canvas = engine(readFileSync(binary));
+	const note = init.document.agents?.find(
+		(a: { id: number }) => a.id === init.agentId,
+	)?.notes?.[init.note];
+	const resume = init.resume;
 	let run: Run =
-		init.resume ?? startRun(init.document, init.agentId, init.note, true);
+		resume && (!resume.pause || resume.pause.key !== note?.pause?.key)
+			? resume
+			: continueRun(init.document, init.agentId, init.note, true, resume);
 	if (
 		!run.local ||
 		run.model !== init.model ||
@@ -55,17 +61,22 @@ async function main() {
 			});
 		},
 	});
-	while (!run.done) {
+	while (!run.done && !run.pause) {
 		if (run.step >= 48) throw new Error("Run limit reached.");
 		send({
 			type: "phase",
 			phase: run.phase,
 			attempt: run.attempt,
 			step: run.step,
+			trace: run.trace ?? [],
 		});
 		run = await advance(run, {
 			canvas,
 			model: openai.responses(run.model),
+			emit: (chunk) => {
+				if (chunk.type === "data-activity")
+					send({ type: "activity", ...(chunk.data as object) });
+			},
 			render: async (document, view, edge) => {
 				send({ type: "preview", document, view, edge });
 				const result = await receive();

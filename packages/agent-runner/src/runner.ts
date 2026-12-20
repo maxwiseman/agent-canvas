@@ -5,7 +5,14 @@ import {
 	ToolLoopAgent,
 	type UIMessageChunk,
 } from "ai";
-import { type Canvas, CanvasError, type Engine } from "./canvas";
+import { activity, canContinue, legacyPause } from "./activity";
+import {
+	type Canvas,
+	CanvasError,
+	type Engine,
+	type Pause,
+	type ToolActivity,
+} from "./canvas";
 import { getNote, guide, prompt } from "./context";
 import { instructions, onboardingInstructions } from "./instructions";
 import { defaultModel, prices as hosted } from "./models";
@@ -41,6 +48,9 @@ export type Run = {
 		issues?: unknown;
 	};
 	done: boolean;
+	pause?: Pause;
+	continued?: boolean;
+	trace?: ToolActivity[];
 };
 
 export function startRun(
@@ -55,8 +65,21 @@ export function startRun(
 		throw new CanvasError("This model runs on the other host.");
 	if (!local && !hosted.has(model))
 		throw new CanvasError("Choose an available cloud model.");
-	if (note.answer || note.pin?.resolved || note.pin?.replies.at(-1)?.from_agent)
+	const continuing = canContinue(note);
+	if (
+		note.pin?.resolved ||
+		(!continuing && (note.answer || note.pin?.replies.at(-1)?.from_agent))
+	)
 		throw new CanvasError("Already answered.");
+	const draft = continuing ? structuredClone(doc) : doc;
+	if (continuing) {
+		const target = getNote(draft, String(agentId), noteIndex).note;
+		delete target.pause;
+		if (target.answer === legacyPause) delete target.answer;
+		const last = target.pin?.replies.at(-1);
+		if (last?.from_agent && last.text === legacyPause)
+			target.pin?.replies.pop();
+	}
 	// Allocate a distinct ID range so incoming agent layers are independent
 	// of nodes being drawn on a Mac while the model is working.
 	const firstId =
@@ -71,7 +94,7 @@ export function startRun(
 		agentId: String(agentId),
 		note: noteIndex,
 		model,
-		draft: { ...doc, next_id: firstId },
+		draft: { ...draft, next_id: firstId },
 		initialId: doc.next_id,
 		firstId,
 		phase: agent.trainer ? "trainer" : "designer",
@@ -82,6 +105,7 @@ export function startRun(
 		inputTokens: 0,
 		outputTokens: 0,
 		done: false,
+		...(continuing ? { continued: true } : {}),
 	};
 }
 
@@ -90,32 +114,98 @@ function begin(run: Run, phase: Phase) {
 	run.phaseStep = 0;
 	run.history = [];
 	delete run.views;
-	run.inputTokens = 0;
-	run.outputTokens = 0;
+	// Trainer, designer and verification calls share one task budget.
 }
 
 function finish(run: Run, text: string) {
 	const { note } = getNote(run.draft, run.agentId, run.note);
+	publish(run, note);
 	const reply =
 		text.trim().slice(0, 12000) || "I finished reviewing this design.";
 	if (note.pin) note.pin.replies.push({ text: reply, from_agent: true });
 	else note.answer = reply;
-	if (run.draft.next_id === run.firstId) run.draft.next_id = run.initialId;
 	run.done = true;
 	run.history = [];
 	delete run.views;
 	delete run.brief;
 }
 
-function exhausted(run: Run) {
+function publish(run: Run, note: import("./canvas").Note) {
+	if (run.trace?.length)
+		note.trace = [...(note.trace ?? []), ...run.trace].slice(-128);
+	if (run.draft.next_id === run.firstId) run.draft.next_id = run.initialId;
+	delete run.trace;
+}
+
+// Rates are dollars per million tokens. Gateway usage arrives after a full
+// step, so the spend threshold is an estimate and a final call can cross it.
+const spendThreshold = 1_000_000;
+const maxSteps = 24;
+export function estimatedMicros(run: Run) {
 	const [input, output] = hosted.get(run.model) ?? [0, 0];
-	return (
-		run.phaseStep >= 8 ||
-		run.inputTokens >= 80_000 ||
-		run.outputTokens >= 9000 ||
-		(!run.local &&
-			input * run.inputTokens + output * run.outputTokens >= 250_000)
-	);
+	return run.local ? 0 : input * run.inputTokens + output * run.outputTokens;
+}
+export function limit(run: Run): Pause["reason"] | undefined {
+	if (estimatedMicros(run) >= spendThreshold) return "budget";
+	if (run.step >= maxSteps) return "steps";
+	if (run.inputTokens >= 240_000 || run.outputTokens >= 32_000) return "tokens";
+}
+function pause(run: Run, reason: Pause["reason"], key?: string) {
+	const { note } = getNote(run.draft, run.agentId, run.note);
+	run.pause = { key: key ?? crypto.randomUUID(), reason };
+	note.pause = run.pause;
+	publish(run, note);
+}
+
+export type Checkpoint = Omit<Run, "draft">;
+export function continueRun(
+	doc: Canvas,
+	agentId: number,
+	index: number,
+	local: boolean,
+	previous?: Checkpoint,
+	changed = false,
+): Run {
+	const run = startRun(doc, agentId, index, local);
+	const { note } = getNote(doc, run.agentId, index);
+	// A legacy task or a project copy has no private checkpoint. Its existing
+	// artwork is still a valid starting point for an explicit continuation.
+	if (
+		!note.pause ||
+		!previous?.pause ||
+		note.pause.key !== previous.pause.key ||
+		previous.local !== local ||
+		previous.model !== run.model ||
+		previous.agentId !== run.agentId ||
+		previous.note !== index ||
+		previous.version !== 1 ||
+		(previous.phase === "designer") !== (run.phase === "designer")
+	)
+		return run;
+	run.phase = previous.phase;
+	run.attempt = previous.attempt;
+	run.phaseStep = previous.phaseStep;
+	run.brief = previous.brief;
+	run.views = previous.views;
+	if (
+		previous.pause.reason !== "length" &&
+		previous.pause.reason !== "tokens" &&
+		previous.history.length
+	) {
+		run.history = [
+			...previous.history,
+			{
+				role: "user",
+				content:
+					"Continue the original task from the last tool results. Keep the edits already made and complete only the remaining work." +
+					(changed
+						? "\nThe project or conversation has changed. Inspect the current layers and follow the latest request below.\n" +
+							prompt(run)
+						: ""),
+			},
+		];
+	}
+	return run;
 }
 
 export type Emit = (chunk: UIMessageChunk) => void | Promise<void>;
@@ -125,6 +215,7 @@ export type Runtime = {
 	model?: LanguageModel;
 	emit?: Emit;
 	signal?: AbortSignal;
+	pauseKey?: string;
 };
 
 // One SDK model step and its ordered tool calls form a replayable checkpoint.
@@ -132,9 +223,9 @@ export type Runtime = {
 // so restarting an interrupted step cannot duplicate an edit on the canvas.
 export async function advance(
 	saved: Run,
-	{ canvas, render, model, emit, signal }: Runtime,
+	{ canvas, render, model, emit, signal, pauseKey }: Runtime,
 ): Promise<Run> {
-	if (saved.done) return saved;
+	if (saved.done || saved.pause) return saved;
 	if (saved.version !== 1)
 		throw new CanvasError("This checkpoint requires a newer runner.");
 	if (saved.local && !model)
@@ -143,6 +234,7 @@ export async function advance(
 		throw new CanvasError("Unknown hosted model.");
 	const run = structuredClone(saved);
 	const submission: Submission = {};
+	const events = activity(run, emit);
 	if (!run.history.length)
 		run.history = [{ role: "user", content: prompt(run) }];
 	const allTools = designTools(run, canvas, submission);
@@ -172,7 +264,7 @@ export async function advance(
 						},
 					},
 				}
-			: { maxOutputTokens: Math.min(6000, 9000 - run.outputTokens) }),
+			: { maxOutputTokens: 12_000 }),
 		onError: () => {
 			failed = true;
 		},
@@ -182,8 +274,7 @@ export async function advance(
 		abortSignal: signal,
 		timeout: 175_000,
 	});
-	// Publish only visible assistant text and tool names. Keep hidden reasoning,
-	// model metadata, tool arguments and project data out of the room stream.
+	// Only publish visible assistant text and public tool summaries.
 	for await (const chunk of stream.toUIMessageStream({
 		sendReasoning: false,
 		sendSources: false,
@@ -195,12 +286,7 @@ export async function advance(
 			chunk.type === "text-end"
 		) {
 			if (run.phase !== "trial") await emit?.(chunk);
-		} else if (chunk.type === "tool-input-start") {
-			await emit?.({
-				type: "data-activity",
-				data: { tool: chunk.toolName, phase: run.phase, attempt: run.attempt },
-			});
-		}
+		} else await events.consume(chunk);
 	}
 	if (failed || signal?.aborted)
 		throw new Error("The model stream was interrupted.");
@@ -211,7 +297,8 @@ export async function advance(
 		stream.finishReason,
 		stream.toolCalls,
 	]);
-	if (reason === "error" || reason === "length" || reason === "content-filter")
+	await events.settle();
+	if (reason === "error" || reason === "content-filter")
 		throw new Error("Incomplete model response.");
 	run.step++;
 	run.phaseStep++;
@@ -251,7 +338,9 @@ export async function advance(
 			run.attempt++;
 			begin(run, "trainer");
 		}
-	} else if (calls.length && !exhausted(run)) {
+	} else if (reason === "length") {
+		pause(run, "length", pauseKey);
+	} else if (calls.length) {
 		run.history.push(...messages);
 	} else if (run.phase === "trial") {
 		finish(
@@ -260,14 +349,12 @@ export async function advance(
 		);
 	} else if (importingBrand(run) && !run.draft.design_md.trim()) {
 		throw new Error("Guide generation did not complete.");
-	} else if (calls.length) {
-		finish(
-			run,
-			"I kept the edits so far. I reached the run limit before finishing.",
-		);
 	} else {
 		if (!text.trim()) throw new Error("The model returned no answer.");
 		finish(run, text);
 	}
+	const reasonToPause = limit(run);
+	if (!run.done && !run.pause && reasonToPause)
+		pause(run, reasonToPause, pauseKey);
 	return run;
 }

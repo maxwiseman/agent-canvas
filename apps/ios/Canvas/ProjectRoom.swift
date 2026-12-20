@@ -15,6 +15,7 @@ struct RunProgress {
 struct StreamPreview {
   var next = 0
   var text = ""
+  var trace = [Payload]()
   var activity = "Designing…"
   var state: PortraitState = .inspect
   mutating func append(sequence: Int, chunk: Payload) {
@@ -25,9 +26,23 @@ struct StreamPreview {
       state = .reply
       if text.utf8.count < 32_768 { text += chunk["delta"].text }
     case "data-activity":
-      if chunk["data"]["reset"].bool { text = "" }
+      let data = chunk["data"]
+      if data["reset"].bool {
+        text = ""
+        // An interrupted model call can replay. Keep only committed steps.
+        trace = Array(trace.prefix(max(0, data["traceLength"].int)))
+      }
+      let item = data["item"]
+      let index = data["index"].int
+      if data["index"].exists, item.exists, (0..<128).contains(index) {
+        if index == trace.count {
+          trace.append(item)
+        } else if trace.indices.contains(index) {
+          trace[index] = item
+        }
+      }
       (state, activity) = PortraitState.action(
-        tool: chunk["data"]["tool"].text, phase: chunk["data"]["phase"].text)
+        tool: data["tool"].text, phase: data["phase"].text)
     default: break
     }
   }

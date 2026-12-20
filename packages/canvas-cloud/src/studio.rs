@@ -348,6 +348,8 @@ impl Command {
                         context,
                         feedback: profile.trainer,
                         answer: None,
+                        trace: vec![],
+                        pause: None,
                         pin: None,
                         layer: Some(layer),
                     });

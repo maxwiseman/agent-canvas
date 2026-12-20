@@ -137,7 +137,8 @@ export function projectRoom(
 			if (items.length < 100) break;
 		}
 		if (ended && ended !== "running") {
-			if (ended === "complete") chat({ type: "end", requestId });
+			if (ended === "complete" || ended === "paused")
+				chat({ type: "end", requestId });
 			else
 				chat({
 					type: "error",

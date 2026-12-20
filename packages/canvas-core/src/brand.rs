@@ -139,6 +139,8 @@ pub fn from_layers(
         feedback: false,
         pin: None,
         answer: None,
+        trace: vec![],
+        pause: None,
     });
     doc.validate()?;
     Ok(doc)

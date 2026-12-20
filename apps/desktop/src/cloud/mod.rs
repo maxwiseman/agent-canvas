@@ -105,6 +105,7 @@ pub struct Cloud {
     previews: HashMap<String, room::Preview>,
     local_id: Option<Uuid>,
     local_text: String,
+    local_trace: Vec<canvas_core::ToolActivity>,
     local_mood: crate::avatar::Mood,
     completion: Option<(Document, local::Completion)>,
     document_id: Uuid,
@@ -139,6 +140,7 @@ impl Default for Cloud {
             previews: HashMap::new(),
             local_id: None,
             local_text: String::new(),
+            local_trace: vec![],
             local_mood: Default::default(),
             completion: None,
             document_id: Uuid::new_v4(),
@@ -199,6 +201,7 @@ impl Cloud {
         self.document_id = Uuid::new_v4();
         self.local_id = None;
         self.local_text.clear();
+        self.local_trace.clear();
         self.completion = None;
         self.running = None;
         self.failed = None;
@@ -920,6 +923,7 @@ impl Studio {
         self.cloud.running = Some((agent, index));
         self.cloud.local_mood = crate::avatar::Mood::Inspect;
         self.cloud.local_text.clear();
+        self.cloud.local_trace.clear();
         if model.local() {
             let (Some(handle), Some(auth)) = (self.handle.clone(), self.cloud.chat.authorization())
             else {
@@ -935,6 +939,9 @@ impl Studio {
                         if s.cloud.local_id == Some(id) {
                             s.cloud.local_text = text.0;
                             s.cloud.local_mood = text.1;
+                            if let Some(rows) = text.2 {
+                                s.cloud.local_trace = rows;
+                            }
                         }
                     });
                 });

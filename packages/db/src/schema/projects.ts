@@ -70,7 +70,7 @@ export const runs = pgTable(
 			.notNull(),
 		phase: text("phase").$type<"designer" | "trainer" | "trial">().notNull(),
 		status: text("status")
-			.$type<"running" | "complete" | "failed" | "conflict">()
+			.$type<"running" | "complete" | "failed" | "conflict" | "paused">()
 			.notNull(),
 		draft: text("draft"),
 		brief: text("brief"),

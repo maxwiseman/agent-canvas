@@ -282,6 +282,29 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
             .gap(10.)
             .scroll(ScrollSpec { stick_bottom: true })
             .child(chat.user(format!("thread-{id}"), &note.text));
+        if let Some(index) = agent
+            .notes
+            .iter()
+            .position(|note| note.pin.as_ref().is_some_and(|p| p.id == id))
+        {
+            let aid = agent.id;
+            history = history.children(chat.trace(s, aid, index, note));
+            if !resolved
+                && note.can_continue()
+                && !s.cloud.queued(aid, index)
+                && s.cloud.can_run(&agent.model)
+            {
+                if let Some(text) = note.pause_caption() {
+                    history = history.child(t.caption(text).w_full().wrap());
+                }
+                history = history.child(
+                    row().child(
+                        t.action("continue-thread", "Continue", false)
+                            .on_press(move |s: &mut Studio| s.send_note(aid, index)),
+                    ),
+                );
+            }
+        }
         for (index, reply) in thread.replies.iter().enumerate() {
             let key = format!("thread-{id}-{index}");
             history = history.child(if reply.from_agent {

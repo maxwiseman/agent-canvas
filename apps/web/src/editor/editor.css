@@ -1980,3 +1980,97 @@ body:has(.studio) > .top {
 		background: var(--soft);
 	}
 }
+/* Use the editor's compact metrics within the shared shadcn Trace. */
+.studio .message [data-slot="trace"] {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	max-width: 100%;
+	color: var(--muted);
+	font-size: 13px;
+	& [data-slot="trace-line"] {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		max-width: 100%;
+		min-height: 29px;
+	}
+	& [data-slot="trace-title"] {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		min-width: 0;
+	}
+	& [data-slot="trace-title"] code {
+		font-size: 12px;
+	}
+	& [data-status="error"] {
+		color: var(--error);
+	}
+	& [data-status="running"] {
+		color: var(--link);
+		padding: 0 4px;
+	}
+	& [data-slot="trace-description"] {
+		opacity: 0.83;
+		font-size: 12px;
+		flex: none;
+	}
+	& [data-slot="trace-icon"] {
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	& [data-slot="trace-icon"] svg {
+		width: 15px;
+		height: 15px;
+	}
+	& [data-slot="trace-collapsible-trigger"] {
+		display: flex;
+		justify-content: flex-start;
+		align-items: center;
+		gap: 7px;
+		max-width: 100%;
+		height: auto;
+		min-height: 29px;
+		padding: 0 4px;
+		border-radius: 7px;
+		background: transparent;
+		font-size: inherit;
+		font-weight: 450;
+		color: inherit;
+		text-align: left;
+		&:hover {
+			background: var(--hover);
+			color: var(--ink);
+		}
+		& > [data-slot="trace-icon"] svg {
+			width: 11px;
+			height: 11px;
+		}
+		&[aria-expanded="true"] > [data-slot="trace-icon"] {
+			transform: rotate(90deg);
+		}
+	}
+	& [data-slot="trace-collapsible-content"] {
+		overflow: hidden;
+	}
+	& [data-slot="trace-collapsible-content-inner"] {
+		margin: 0 0 5px 11px;
+		padding-left: 14px;
+		border-left: 1px solid var(--line);
+	}
+	& [data-slot="trace-collapsible-content-inner"] > [data-slot="trace-line"] {
+		min-height: 18px;
+		font-size: 12px;
+	}
+}
+.studio :is(.pip, .dialog) .message [data-slot="trace"] {
+	font-size: 12px;
+	& [data-slot="trace-collapsible-trigger"],
+	& [data-slot="trace-line"] {
+		min-height: 26px;
+	}
+}

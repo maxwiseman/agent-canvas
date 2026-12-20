@@ -155,6 +155,29 @@ struct EngineTests {
     #expect(stream.text.isEmpty)
   }
 
+  @Test func toolCallsReplayWithoutDuplicationAndCanBeContinued() {
+    var stream = StreamPreview()
+    func activity(_ seq: Int, _ data: Fields) {
+      stream.append(
+        sequence: seq, chunk: Payload(["type": "data-activity", "data": data] as Fields))
+    }
+    let open: Fields = ["index": 0, "item": ["tool": "inspect_canvas", "status": "running"]]
+    activity(0, open)
+    activity(1, ["index": 0, "item": ["tool": "inspect_canvas", "status": "complete"]])
+    activity(0, open)
+    activity(2, ["index": 1, "item": ["tool": "edit_layers", "status": "running"]])
+    #expect(stream.trace.count == 2)
+    activity(3, ["reset": true, "traceLength": 1])
+    #expect(stream.trace.map { $0["status"].text } == ["complete"])
+    let paused = Payload(["pause": ["reason": "budget"]])
+    #expect(paused.canContinue)
+    #expect(paused.pauseCaption?.contains("$1") == true)
+    #expect(!Payload(["answer": "Completed"]).canContinue)
+    #expect(
+      Payload(["answer": "I kept the edits so far. I reached the run limit before finishing."])
+        .canContinue)
+  }
+
   @Test func logoVariantsStayLinked() throws {
     let s = try example()
     let family = try #require(s.doc["logos"].array.first)

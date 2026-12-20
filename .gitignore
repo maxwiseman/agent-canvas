@@ -61,3 +61,7 @@ temp
 .workflow-data/
 .env*
 !.env.schema
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+DerivedData/

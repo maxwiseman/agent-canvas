@@ -109,6 +109,66 @@ async function createUser(boundary = false) {
 	await expect(request("/api/projects", "GET", undefined, signed), 200);
 	return { token: signed, account };
 }
+// A separate invocation tests the production iOS client with a disposable
+// login. No invite code, database URL or developer session goes to Xcode.
+async function testIOS() {
+	assert.ok(production, "The iOS client targets production. Use --production.");
+	const simulator = process.env.CANVAS_SIMULATOR_ID;
+	assert.match(simulator ?? "", /^[0-9a-f-]{36}$/i, "Set CANVAS_SIMULATOR_ID");
+	stage = "iOS smoke account";
+	const { account } = await createUser(true);
+	stage = "iOS cloud tests";
+	const run = spawnSync(
+		"xcodebuild",
+		[
+			"-project",
+			"apps/ios/AgentCanvas.xcodeproj",
+			"-scheme",
+			"AgentCanvas",
+			"-destination",
+			`platform=iOS Simulator,id=${simulator}`,
+			"-derivedDataPath",
+			"target/ios-xcode",
+			"-parallel-testing-enabled",
+			"NO",
+			"-only-testing:AgentCanvasTests/CloudTests",
+			"test",
+		],
+		{
+			cwd: "../..",
+			env: {
+				HOME: process.env.HOME,
+				PATH: process.env.PATH,
+				TMPDIR: process.env.TMPDIR,
+				USER: process.env.USER,
+				TEST_RUNNER_AC_TEST_EMAIL: account.email,
+				TEST_RUNNER_AC_TEST_PASSWORD: account.password,
+			},
+			encoding: "utf8",
+			maxBuffer: 16 * 1024 * 1024,
+			timeout: 180_000,
+		},
+	);
+	const lines = `${run.stdout}\n${run.stderr}`.split("\n");
+	for (const line of lines
+		.filter((row) =>
+			/error:|issue at|syncTwoViews.*(passed|failed)|timed out waiting/i.test(
+				row,
+			),
+		)
+		.slice(-12)) {
+		console.log(line.replaceAll(account.password, "[redacted]").slice(0, 320));
+	}
+	assert.equal(run.status, 0);
+	assert.ok(
+		lines.some((line) => /syncTwoViews.*passed/i.test(line)),
+		"iOS cloud test was skipped",
+	);
+	console.log(
+		"PASS native sign-in, live edits, background disconnect, catch-up and pinned comment sync",
+	);
+}
+
 async function test() {
 	stage = "public surface";
 	const home = await expect(request("/"), 200);
@@ -404,7 +464,8 @@ async function test() {
 	console.log("PASS agent authorization and session revocation");
 }
 try {
-	await test();
+	if (process.argv.includes("--ios")) await testIOS();
+	else await test();
 } catch (e) {
 	console.error("FAIL", stage, e.name, e.message?.slice(0, 200));
 	process.exitCode = 1;

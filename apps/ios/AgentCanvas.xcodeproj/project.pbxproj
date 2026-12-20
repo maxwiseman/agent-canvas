@@ -1,0 +1,213 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+  A00000000000000000000001 /* Project */ = {
+   isa = PBXProject;
+   attributes = {
+    BuildIndependentTargetsInParallel = 1;
+    LastUpgradeCheck = 2730;
+    TargetAttributes = {
+     A00000000000000000000002 = { CreatedOnToolsVersion = 27.3; };
+     A00000000000000000000003 = { CreatedOnToolsVersion = 27.3; TestTargetID = A00000000000000000000002; };
+    };
+   };
+   buildConfigurationList = D00000000000000000000001;
+   developmentRegion = en;
+   hasScannedForEncodings = 0;
+   knownRegions = (en, Base,);
+   mainGroup = A00000000000000000000004;
+   minimizedProjectReferenceProxies = 1;
+   preferredProjectObjectVersion = 77;
+   productRefGroup = A00000000000000000000005;
+   projectDirPath = "";
+   projectRoot = "";
+   targets = (A00000000000000000000002,A00000000000000000000003,);
+  };
+  A00000000000000000000002 /* AgentCanvas */ = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = D00000000000000000000002;
+   buildPhases = (C00000000000000000000001,C00000000000000000000002,C00000000000000000000003,C00000000000000000000004,);
+   buildRules = ();
+   dependencies = ();
+   fileSystemSynchronizedGroups = (A00000000000000000000006,);
+   name = AgentCanvas;
+   productName = AgentCanvas;
+   productReference = B00000000000000000000001;
+   productType = "com.apple.product-type.application";
+  };
+  A00000000000000000000003 /* AgentCanvasTests */ = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = D00000000000000000000003;
+   buildPhases = (C00000000000000000000005,C00000000000000000000006,C00000000000000000000007,);
+   buildRules = ();
+   dependencies = (F00000000000000000000002,);
+   fileSystemSynchronizedGroups = (A00000000000000000000007,);
+   name = AgentCanvasTests;
+   productName = AgentCanvasTests;
+   productReference = B00000000000000000000002;
+   productType = "com.apple.product-type.bundle.unit-test";
+  };
+  A00000000000000000000004 = {
+   isa = PBXGroup;
+   children = (A00000000000000000000006,A00000000000000000000007,B00000000000000000000003,B00000000000000000000004,B00000000000000000000005,B00000000000000000000006,A00000000000000000000005,);
+   sourceTree = "<group>";
+  };
+  A00000000000000000000005 = {isa = PBXGroup; children = (B00000000000000000000001,B00000000000000000000002,); name = Products; sourceTree = "<group>";};
+  A00000000000000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; path = Canvas; sourceTree = "<group>";};
+  A00000000000000000000007 = {isa = PBXFileSystemSynchronizedRootGroup; path = CanvasTests; sourceTree = "<group>";};
+  B00000000000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = AgentCanvas.app; sourceTree = BUILT_PRODUCTS_DIR;};
+  B00000000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AgentCanvasTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+  B00000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CanvasBridge.h; sourceTree = "<group>";};
+  B00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = BuildEngine.sh; sourceTree = "<group>";};
+  B00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = image.png; name = tee.png; path = "../web/public/materials/tee.png"; sourceTree = "<group>";};
+  B00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = image.png; name = hoodie.png; path = "../web/public/materials/hoodie.png"; sourceTree = "<group>";};
+  B00000000000000000000007 = {isa = PBXBuildFile; fileRef = B00000000000000000000005;};
+  B00000000000000000000008 = {isa = PBXBuildFile; fileRef = B00000000000000000000006;};
+  C00000000000000000000001 /* Build Rust canvas */ = {
+   isa = PBXShellScriptBuildPhase;
+   alwaysOutOfDate = 1;
+   buildActionMask = 2147483647;
+   files = ();
+   inputPaths = ("$(SRCROOT)/BuildEngine.sh",);
+   name = "Build Rust canvas";
+   outputPaths = ("$(BUILT_PRODUCTS_DIR)/libcanvas_ios.a",);
+   runOnlyForDeploymentPostprocessing = 0;
+   shellPath = /bin/sh;
+   shellScript = "/bin/sh \"$SRCROOT/BuildEngine.sh\"\n";
+  };
+  C00000000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  C00000000000000000000003 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  C00000000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000007,B00000000000000000000008,); runOnlyForDeploymentPostprocessing = 0;};
+  C00000000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  C00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  C00000000000000000000007 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  F00000000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000002; remoteInfo = AgentCanvas;};
+  F00000000000000000000002 = {isa = PBXTargetDependency; target = A00000000000000000000002; targetProxy = F00000000000000000000001;};
+  D00000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000011,E00000000000000000000012,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  E00000000000000000000011 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    CLANG_ENABLE_MODULES = YES;
+    CLANG_ENABLE_OBJC_ARC = YES;
+    CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+    ENABLE_USER_SCRIPT_SANDBOXING = NO;
+    GCC_C_LANGUAGE_STANDARD = gnu17;
+    IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+    SDKROOT = iphoneos;
+    SWIFT_VERSION = 6.0;
+    SWIFT_STRICT_CONCURRENCY = complete;
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    TARGETED_DEVICE_FAMILY = "1,2";
+    "ONLY_ACTIVE_ARCH[sdk=iphonesimulator*]" = YES;
+    DEBUG_INFORMATION_FORMAT = dwarf;
+    ENABLE_TESTABILITY = YES;
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+    SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+   };
+   name = Debug;
+  };
+  E00000000000000000000012 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    CLANG_ENABLE_MODULES = YES;
+    CLANG_ENABLE_OBJC_ARC = YES;
+    CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+    ENABLE_USER_SCRIPT_SANDBOXING = NO;
+    GCC_C_LANGUAGE_STANDARD = gnu17;
+    IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+    SDKROOT = iphoneos;
+    SWIFT_VERSION = 6.0;
+    SWIFT_STRICT_CONCURRENCY = complete;
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    TARGETED_DEVICE_FAMILY = "1,2";
+    "ONLY_ACTIVE_ARCH[sdk=iphonesimulator*]" = YES;
+    DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+    SWIFT_COMPILATION_MODE = wholemodule;
+    VALIDATE_PRODUCT = YES;
+   };
+   name = Release;
+  };
+  D00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000021,E00000000000000000000022,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  E00000000000000000000021 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    INFOPLIST_FILE = Info.plist;
+    CODE_SIGN_STYLE = Automatic;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = YES;
+    INFOPLIST_KEY_CFBundleDisplayName = "Agent Canvas";
+    INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+    INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+    INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/Frameworks",);
+    LIBRARY_SEARCH_PATHS = ("$(inherited)","$(BUILT_PRODUCTS_DIR)",);
+    MARKETING_VERSION = 0.1;
+    OTHER_LDFLAGS = ("$(inherited)", "-lcanvas_ios",);
+    PRODUCT_BUNDLE_IDENTIFIER = dev.agentcanvas.ios;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SWIFT_OBJC_BRIDGING_HEADER = "CanvasBridge.h";
+   };
+   name = Debug;
+  };
+  E00000000000000000000022 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    INFOPLIST_FILE = Info.plist;
+    CODE_SIGN_STYLE = Automatic;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = YES;
+    INFOPLIST_KEY_CFBundleDisplayName = "Agent Canvas";
+    INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+    INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+    INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/Frameworks",);
+    LIBRARY_SEARCH_PATHS = ("$(inherited)","$(BUILT_PRODUCTS_DIR)",);
+    MARKETING_VERSION = 0.1;
+    OTHER_LDFLAGS = ("$(inherited)", "-lcanvas_ios",);
+    PRODUCT_BUNDLE_IDENTIFIER = dev.agentcanvas.ios;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SWIFT_OBJC_BRIDGING_HEADER = "CanvasBridge.h";
+   };
+   name = Release;
+  };
+  D00000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (E00000000000000000000031,E00000000000000000000032,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+  E00000000000000000000031 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    BUNDLE_LOADER = "$(TEST_HOST)";
+    CODE_SIGN_STYLE = Automatic;
+    GENERATE_INFOPLIST_FILE = YES;
+    PRODUCT_BUNDLE_IDENTIFIER = dev.agentcanvas.ios.tests;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AgentCanvas.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/AgentCanvas";
+   };
+   name = Debug;
+  };
+  E00000000000000000000032 = {
+   isa = XCBuildConfiguration;
+   buildSettings = {
+    BUNDLE_LOADER = "$(TEST_HOST)";
+    CODE_SIGN_STYLE = Automatic;
+    GENERATE_INFOPLIST_FILE = YES;
+    PRODUCT_BUNDLE_IDENTIFIER = dev.agentcanvas.ios.tests;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AgentCanvas.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/AgentCanvas";
+   };
+   name = Release;
+  };
+ };
+ rootObject = A00000000000000000000001;
+}

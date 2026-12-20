@@ -16,7 +16,7 @@ The development bundle is locally signed for this Mac. It includes the compiled 
 
 - Press **⌘T** to open an agent. The pen and graduation cap in the composer switch between Designer and Trainer. The page or layer next to Send sets the target for the next message. Switching targets preserves the draft.
 - The Summary sidebar previews that target and links to your design guide and brand rules. Use the picture-in-picture button to chat over the canvas. The avatar follows the pointer and responds to tool activity. Reduce Motion keeps it still.
-- Press **C** and click to leave a comment. The pin follows the selected artwork as it moves and keeps a page position if its layer is deleted.
+- Press **C** and click to leave a comment. New pins default to the agent you last used in the open project. On reopening, the most recent available cloud request sets the default. If there’s no history, the newest agent is selected. You can change the recipient before posting. Replies stay with the original agent. The pin follows the selected artwork as it moves and keeps a page position if its layer is deleted.
 - Use **Assets** for logo families, linked variants and reusable artwork. **Checks** shows measurable rules and review items. An intentional exception can be scoped to one instance with **Ignore here** and later restored.
 - Try **R**, **O**, **T**, **P**, **F**, **Shift+A** and **Shift+1** for rectangle, ellipse, text, pen, frame, auto layout and fit. **?** shows the shortcut list.
 - Open **Apparel** to try the garment surface. The fabric preview follows edits while the print artwork remains flat. Export with **⌘⇧E** to PNG, JPEG, WebP, SVG or a raster PDF.
@@ -34,13 +34,29 @@ target/release/agent-canvas --render demo target/poster.png --layer 20 --scale 1
 
 The browser loads the Rust editing engine in WebAssembly. It supports direct selection and resizing, drawing, text, image import, product frames, logo variants, brand rules, agent tabs and pinned feedback. The inspector and layers appear as sheets on smaller screens. Use the title menu for the guide, exports and keyboard shortcuts. On a cloud project, **Version history** restores a revision as a new edit. The Mac app is required to start a subscription model. A browser can record a note for that model and display its synced result.
 
+## iPhone, iPad and iPhone Duo
+
+The native app uses SwiftUI for controls, UIKit for direct canvas input and the shared Rust engine for documents and edits. It targets iOS 26 and later. Use Xcode 27.3 with the Metal compiler for the Duo APIs and the shared portrait shader.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+open apps/ios/AgentCanvas.xcodeproj
+```
+
+Select **AgentCanvas**, pick a simulator and run. Xcode builds the Rust library as part of the app. If the Metal toolchain is missing, install it from Xcode Components or run `xcodebuild -downloadComponent MetalToolchain`. Intel simulator builds use the `x86_64-apple-ios` Rust target. For a physical device, choose your development team in Signing & Capabilities.
+
+- Use the title menu for projects, account, save, import and export. The example and other local files save on this device. **Save to cloud** creates a synced copy. Cloud projects reconnect on activity and keep a private recovery draft while edits are pending.
+- Tap to select, drag to move, pinch to zoom and pan, and double-tap to reach nested artwork or edit text. Apple Pencil draws directly in Move mode. Tap Comment and point to a spot to start a thread. Tap the portrait for chat or use the floating window button to keep working on the canvas.
+- Controls share one row when space allows. The cover display stacks them. On a partially open Duo, the canvas and inspector or chat occupy opposite sides of the fold. The iPad adds a tab strip, optional sidebars and keyboard shortcuts.
+- Export PNG for the visual preview, SVG for flat artwork, or a portable `.canvas` file with images, guide, conversations and editable layers.
+
 ## Agents
 
 On Mac, a local rebuild may have a new code identity. The app checks Keychain silently when you open a window. If macOS needs permission, choose **Cloud → Use saved login…** or **Settings → Use saved ChatGPT login…** when you want to reconnect. Dismissing the request leaves local editing available. Offscreen previews and scripted renders start without any accounts.
 
 The same [AI SDK](https://ai-sdk.dev/) loop in `packages/agent-runner` handles cloud and Mac sessions. Tools operate on editable layers. A trainer can revise the project’s `DESIGN.md`, add a rule, and request a fresh one-shot design. It checks the example and the fresh design separately. A measurable issue must reproduce on the example and pass on the new result to be called verified. After three attempts it keeps the most recent design for review. Qualitative feedback stays available to the next agent. All brand checks are advisory.
 
-- **Cloud models** use Vercel AI Gateway and [Workflow](https://workflow-sdk.dev/). A step checkpoint contains the draft and model/tool state. A finished run commits a change set against the current project. The chat can be reopened after the window closes. Hosted model calls can incur charges.
+- **Cloud models** use Vercel AI Gateway and [Workflow](https://workflow-sdk.dev/). Users of the hosted app do not need their own provider API keys. The deployment uses [Vercel OIDC](https://vercel.com/docs/ai-gateway/authentication-and-byok/oidc) for AI Gateway, and usage is charged to the hosting team. A step checkpoint contains the draft and model/tool state. A finished run commits a change set against the current project. The chat can be reopened after the window closes. Hosted model calls can incur charges.
   Desktop, web, iOS and the runner share [one model catalog](packages/canvas-core/models.json). The first row is the default for new agents. Saved choices stay pinned. Rates are in US dollars per million input and output tokens and inform a per-phase stop condition. The provider calculates actual charges. Run `bun run models:check` to compare the catalog with tool-capable Gateway models, check rates and spot new releases.
 - **ChatGPT subscription** is an optional local preview on Mac. Choose **Agent Canvas → Settings… → Continue with ChatGPT** and select an eligible model from the separate group in the agent menu. The native process stores OAuth credentials in Keychain, calls OpenAI directly, and exchanges request and response bodies with the packaged helper over private pipes. The desktop app keeps checkpoints under Application Support. Reopening the same unchanged document with the same account can resume from a saved step. For a linked project, visible chat and artwork still sync to the project service. See [OpenAI’s plan usage documentation](https://developers.openai.com/siwc/token-sharing-open-source) for eligibility and limitations.
 
@@ -90,6 +106,8 @@ bun run --filter web build
 ```
 
 `bun run test:cloud` runs against a local server on port 4301. It registers two temporary synthetic accounts and removes those accounts from the configured database. The test database must match the targeted server. Production tests are opt-in with `--production` and require the matching private invite in `.vercel/invite.txt`. `--socket` exercises broadcasts and catch-up. `--desktop` checks the Mac client and idle cutoff. `--agent` and `--train` invoke metered models.
+
+Run the iOS test plan with **Product → Test**. It covers canvas gestures, preset rendering, layout at different widths, document edits, chat context, image round trips, linked logos and rule exceptions. The opt-in iOS integration test uses a single temporary account and the deployed API. To run it with the matching database and invite configured, set `CANVAS_SIMULATOR_ID` to an installed simulator UUID and run `cd apps/web && node tests/cloud.mjs --production --ios`. It verifies native sign-in, live editing, background disconnect, replay and pinned comment delivery.
 
 ## Design references
 

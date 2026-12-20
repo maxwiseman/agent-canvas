@@ -1,0 +1,161 @@
+#![forbid(unsafe_code)]
+
+mod agents;
+mod camera;
+mod checks;
+mod cloud;
+mod commands;
+mod comments;
+mod dialogs;
+mod header;
+mod import;
+mod inspector;
+mod layers;
+mod logos;
+mod output;
+const FAMILIES: (&str, &str) = ("system-ui, Inter", "ui-monospace");
+mod fields;
+mod files;
+mod icons;
+mod interaction;
+mod paint;
+mod product;
+mod state;
+mod theme;
+mod toolbar;
+mod viewport;
+mod window;
+
+use camera::Metrics;
+use rune::{App, AppSpec, ColorScheme, Cx, El, Titlebar, row};
+use state::Studio;
+use theme::Theme;
+use window::TITLEBAR;
+
+fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
+    let t = Theme::new(cx.system_dark());
+    let m = Metrics::new(cx.window_size(), s.layers, s.inspector);
+    let header = header::header(s, t, m, cx.chrome_insets());
+    let content = if let Some(id) = s.active {
+        agents::panel(
+            s,
+            id,
+            t,
+            Metrics::new(cx.window_size(), false, false).stage.size(),
+            false,
+        )
+    } else {
+        row()
+            .key("workspace")
+            .grow(1.)
+            .w_full()
+            .min_h(0.)
+            .children(s.layers.then(|| layers::panel(s, t, m)))
+            .child(viewport::stage(s, m, t))
+            .children(s.inspector.then(|| inspector::panel(s, t, m)))
+    };
+    window::shell(header, content, t.material, t.edge, cx.is_full_screen())
+        .children(dialogs::show(s, t, m.window.x, m.window.y))
+}
+
+fn demo_bot(s: &mut Studio, pin: bool) {
+    let id = s.editor.scene.doc.add_agent("Pip".into(), pin, 0);
+    s.bots.push(state::Bot {
+        id,
+        brief: rune::TextEdit::new(""),
+    });
+    if pin {
+        s.pinned = Some(id);
+    } else {
+        s.active = Some(id);
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "--render") {
+        if let Err(e) = output::run(&args[1..]) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    rune::set_app_id("dev.agentcanvas.desktop");
+    let spec = AppSpec {
+        scenes: &[
+            ("settings", |s: &mut Studio| {
+                s.cloud.visible = true;
+                s.cloud.settings = true;
+            }),
+            ("cloud", |s: &mut Studio| s.cloud.visible = true),
+            ("checks", |s: &mut Studio| s.checks = true),
+            ("rule", |s: &mut Studio| {
+                s.rule = Some(checks::Draft::feedback(
+                    s.doc(),
+                    "Leave at least 42 px around this artwork.",
+                    Some(21),
+                ))
+            }),
+            ("comment", |s: &mut Studio| {
+                let point = canvas_core::Point::new(207., 460.);
+                s.comment = Some(comments::Composer {
+                    anchor: canvas_core::Anchor::at(s.page(), point, 0.),
+                    agent: None,
+                    thread: None,
+                    text: rune::TextEdit::new("Leave more space around this mark."),
+                });
+            }),
+            ("agent", |s| demo_bot(s, false)),
+            ("pip", |s| demo_bot(s, true)),
+            ("apparel", |s: &mut Studio| {
+                s.switch_page(s.doc().pages[1].id)
+            }),
+            ("color", |s: &mut Studio| {
+                s.select(21, false);
+                s.picker = Some(fields::ColorTarget::Fill);
+            }),
+            ("type", |s: &mut Studio| s.select(22, false)),
+            ("poster", |s: &mut Studio| s.select(20, false)),
+            ("assets", |s: &mut Studio| s.assets = true),
+            ("blank", |s: &mut Studio| {
+                *s = Studio::new(canvas_core::Document::new("Untitled"))
+            }),
+        ],
+        on_key: Some(Studio::key),
+        min_size: Some((852., 540.)),
+        families: FAMILIES,
+        ..AppSpec::new("Agent Canvas", (1360., 860.), Studio::default, view)
+    };
+    let app = commands::install(App::new(spec));
+    let handle = app.handle();
+    app.init(move || {
+        let mut s = Studio::default();
+        s.cloud.initialize(handle.clone());
+        s.handle = Some(handle);
+        s
+    })
+    .on_open_files(|s, paths, tx| {
+        if let Some(path) = paths.first() {
+            s.open_or_confirm(path.clone(), tx);
+        }
+    })
+    .on_window_event(Studio::cloud_event)
+    .on_close_request(Studio::on_close)
+    .on_quit_request(Studio::on_quit)
+    .on_key_capture(Studio::capture)
+    .on_key_up_capture(|s, e, _| {
+        if let rune::Key::Text(k) = &e.key
+            && k == " "
+        {
+            s.space = false;
+            return true;
+        }
+        false
+    })
+    .titlebar(Titlebar::new(TITLEBAR))
+    .color_scheme(ColorScheme::System)
+    .transparent(cfg!(target_os = "macos"))
+    .run();
+}
+#[cfg(test)]
+mod tests;

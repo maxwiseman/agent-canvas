@@ -1,11 +1,13 @@
-import { varlockNextConfigPlugin } from "@varlock/nextjs-integration/plugin";
-
-const withVarlock = varlockNextConfigPlugin();
 import type { NextConfig } from "next";
+import { withWorkflow } from "workflow/next";
 
 const nextConfig: NextConfig = {
-  typedRoutes: true,
-  reactCompiler: true,
+	typedRoutes: true,
+	reactCompiler: true,
+	outputFileTracingIncludes: {
+		"/api/**": ["./src/server/canvas.wasm"],
+		"/.well-known/workflow/**": ["./src/server/canvas.wasm"],
+	},
 };
 
-export default withVarlock(nextConfig);
+export default withWorkflow(nextConfig);

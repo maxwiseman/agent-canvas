@@ -1,112 +1,84 @@
-# agent-canvas
+# Agent Canvas
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines Next.js, Self, and more.
+A design workspace where the project includes the artwork, brand guide, and agents that work on it. Start with the Forma Festival example, open a designer or trainer, and point to a specific place on the canvas for feedback.
 
-## Features
+## Mac quick start
 
-- **TypeScript** - For type safety and improved developer experience
-- **Next.js** - Full-stack React framework
-- **TailwindCSS** - Utility-first CSS for rapid UI development
-- **Shared UI package** - shadcn/ui primitives live in `packages/ui`
-- **Drizzle** - TypeScript-first ORM
-- **PostgreSQL** - Database engine
-- **Authentication** - Better-Auth
-- **Biome** - Linting and formatting
-- **Turborepo** - Optimized monorepo build system
+Install the current Rust stable toolchain, Xcode command line tools, Bun 1.3.11 and Node 26. The desktop app uses the [Rune UI framework](https://github.com/anomalyco/rune) pinned in `Cargo.toml`.
 
-## Getting Started
-
-First, install the dependencies:
-
-```bash
-bun install
+```sh
+bun install --frozen-lockfile
+bun run desktop:bundle
+open "target/Agent Canvas.app"
 ```
 
-## Database Setup
+The development bundle is locally signed for this Mac. It includes the compiled agent helper. For live development use `bun run desktop:dev`. A local canvas can be edited, saved and exported without an account.
 
-This project uses PostgreSQL with Drizzle ORM.
+- Press **⌘T** to open an agent. Use its pin button to keep the conversation on the canvas.
+- Press **C** and click to leave a comment. The pin follows the selected artwork as it moves and keeps a page position if its layer is deleted.
+- Use **Assets** for logo families, linked variants and reusable artwork. **Checks** shows measurable rules and review items. An intentional exception can be scoped to one instance with **Ignore here** and later restored.
+- Try **R**, **O**, **T**, **P**, **F**, **Shift+A** and **Shift+1** for rectangle, ellipse, text, pen, frame, auto layout and fit. **?** shows the shortcut list.
+- Open **Apparel** to try the garment surface. The fabric preview follows edits while the print artwork remains flat. Export with **⌘⇧E** to PNG, JPEG, WebP, SVG or a raster PDF.
+- Choose **Cloud → Save to Cloud** to upload a local document. New canvases created while signed in automatically start syncing. Local files and examples stay local until uploaded.
 
-1. Make sure you have a PostgreSQL database set up.
-2. Update your `apps/web/.env` file with your PostgreSQL connection details.
+A clean render can also be made from the command line. Choose an unused output filename.
 
-3. Apply the schema to your database:
-
-```bash
-bun run db:push
+```sh
+target/release/agent-canvas --render demo target/poster.png --layer 20 --scale 1
 ```
 
-Then, run the development server:
+## Agents
 
-```bash
-bun run dev
+The same [AI SDK](https://ai-sdk.dev/) loop in `packages/agent-runner` handles cloud and Mac sessions. Tools operate on editable layers. A trainer can revise the project’s `DESIGN.md`, add a rule, and request a fresh one-shot design. It checks the example and the fresh design separately. A measurable issue must reproduce on the example and pass on the new result to be called verified. After three attempts it keeps the most recent design for review. Qualitative feedback stays available to the next agent. All brand checks are advisory.
+
+- **Cloud models** use Vercel AI Gateway and [Workflow](https://workflow-sdk.dev/). A step checkpoint contains the draft and model/tool state. A finished run commits a change set against the current project. The chat can be reopened after the window closes. Hosted model calls can incur charges.
+- **ChatGPT subscription** is an optional local preview on Mac. Choose **Agent Canvas → Settings… → Continue with ChatGPT** and select an eligible model from the separate group in the agent menu. The native process stores OAuth credentials in Keychain, calls OpenAI directly, and exchanges request and response bodies with the packaged helper over private pipes. The desktop app keeps checkpoints under Application Support. Reopening the same unchanged document with the same account can resume from a saved step. For a linked project, visible chat and artwork still sync to the project service. See [OpenAI’s plan usage documentation](https://developers.openai.com/siwc/token-sharing-open-source) for eligibility and limitations.
+
+## Sync and recovery
+
+`packages/canvas-core` owns the document, editor, geometry, resources, products and linting. `packages/canvas-cloud` implements the portable mutation and validation API in Rust. The server and agent helper use its checked-in WebAssembly build. Rebuild it after changes to either Rust package.
+
+```sh
+rustup target add wasm32-unknown-unknown
+bun run engine:build
 ```
 
-Open [http://localhost:3001](http://localhost:3001) in your browser to see the fullstack application.
+The service uses Better Auth and a Neon Postgres database. Each project is private to its owner. Multiple devices belonging to that owner can work on the same project. Cross-account sharing and presence are future work.
 
-## UI Customization
+- An authenticated project WebSocket carries journal entries, edit receipts, run status and AI SDK chat frames. The Mac disconnects after 60 seconds without local input or on leaving the foreground. An active cloud run continues independently. Reconnect requests missed revisions and resumes visible chat.
+- The server checks the previous value of changed properties. Independent changes can be combined. Concurrent writes to the same property produce a conflict. The editor can keep a copy instead of overwriting work.
+- Project snapshots, chunked image transfers, workflow starts and fallback writes use HTTPS. Mutation IDs deduplicate retries across transports. The database records the latest document and an ordered change journal atomically. Snapshots at creation, every 20 revisions, and on large edits bound the cost of replay.
+- The compact cloud document limit is 3.8 MB. Image data uses owner-scoped, content-addressed 2 MiB chunks. A restored document is limited to 128 MiB.
+## Service setup
 
-React web apps in this stack share shadcn/ui primitives through `packages/ui`.
+Configure `apps/web/.env` locally. Use a dedicated development database and fresh random values. Copy the variable names from `apps/web/.env.schema`. Never commit secrets or copy production credentials into the client.
 
-- Change design tokens and global styles in `packages/ui/src/styles/globals.css`
-- Update shared primitives in `packages/ui/src/components/*`
-- Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | A direct Neon Postgres connection suitable for session-level `LISTEN` |
+| `BETTER_AUTH_URL` | The exact origin, locally `http://127.0.0.1:4301` |
+| `BETTER_AUTH_SECRET` | Private random session key of at least 32 characters |
+| `CANVAS_INVITE` | Private registration invite of at least 16 characters |
 
-### Add more shared components
-
-Run this from the project root to add more primitives to the shared UI package:
-
-```bash
-npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
+```sh
+bun run db:migrate
+bun run dev:web
 ```
 
-Import shared components like this:
+Use the migrations, including the notification triggers. Point a Vercel project at `apps/web` with access to workspace packages outside the root. Supply the production origin and private production variables in the project settings. The native build targets `https://agent-canvas.maxw.app`. A self-hosted fork needs to update its endpoint and use its own credentials. Use a Vercel deployment to test the [WebSocket upgrade](https://vercel.com/docs/functions/websockets). Ordinary local Next.js development uses the HTTP endpoints.
 
-```tsx
-import { Button } from "@agent-canvas/ui/components/button";
+## Verification
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+bun run test:desktop
+bun run test:runner
+bun run check-types
+bun run --filter web build
 ```
 
-### Add app-specific blocks
+`bun run test:cloud` runs against a local server on port 4301. It registers two temporary synthetic accounts and removes those accounts from the configured database. The test database must match the targeted server. Production tests are opt-in with `--production` and require the matching private invite in `.vercel/invite.txt`. `--socket` exercises broadcasts and catch-up. `--desktop` checks the Mac client and idle cutoff. `--agent` and `--train` invoke metered models.
 
-If you want to add app-specific blocks instead of shared primitives, run the shadcn CLI from `apps/web`.
+## Design references
 
-## Environment Configuration
-
-Each app owns its environment schema in `.env.schema`. Varlock generates `src/env.ts` during installation. Run `bun run env:generate` after changing a schema. Commit schemas, and keep secrets in ignored env files or your deployment platform.
-
-Import the generated `ENV` accessor in application code. Shared database and auth packages receive configuration or initialized clients from the application. See [Varlock's monorepo guide](https://varlock.dev/guides/monorepos/).
-
-Bun's automatic env loading is disabled in `bunfig.toml`. The framework integration or server bootstrap loads Varlock. Node deployments must include Varlock and its dependencies alongside the app schema.
-
-Run standalone Node/Bun tools that use Varlock from the owning app directory so they load that app's schema and env files. `env:generate` only generates TypeScript files; it does not initialize environment values in a subsequent command.
-
-## Git Hooks and Formatting
-
-- Run checks: `bun run check`
-
-## Project Structure
-
-```
-agent-canvas/
-├── apps/
-│   └── web/         # Fullstack application (Next.js)
-├── packages/
-│   ├── ui/          # Shared shadcn/ui components and styles
-│   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
-```
-
-## Available Scripts
-
-- `bun run dev`: Start all applications in development mode
-- `bun run build`: Build all applications
-- `bun run dev:web`: Start only the web application
-- `bun run check-types`: Check TypeScript types across all apps
-- `bun run db:push`: Push schema changes to database
-- `bun run db:generate`: Generate database client/types
-- `bun run db:migrate`: Run database migrations
-- `bun run db:studio`: Open database studio UI
-- `bun run check`: Run Biome formatting and linting
-
-## Better Auth Schema Generation
-
-After changing auth plugins or schema options, run `bun run auth:generate` from the project root. The script runs the Better Auth CLI through `varlock run` from the owning app directory, loading the auth instance from `src/services.ts`. Review the schema changes, then use your ORM's migration workflow to apply them.
+[OpenPencil](https://github.com/open-pencil/open-pencil) is a reference for editor workflows and agent tools. This project has its own scene graph and renderer. The ordered change protocol takes inspiration from [Figma’s multiplayer architecture](https://www.figma.com/blog/how-figmas-multiplayer-technology-works/). The web workspace started with Better-T-Stack.

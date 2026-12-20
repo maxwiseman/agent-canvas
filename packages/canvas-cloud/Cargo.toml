@@ -1,0 +1,13 @@
+[package]
+name = "canvas-cloud"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+canvas-core = { path = "../canvas-core", features = ["cloud"] }
+serde.workspace = true
+serde_json.workspace = true

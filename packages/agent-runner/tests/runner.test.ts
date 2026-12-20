@@ -1,0 +1,225 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { simulateReadableStream } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import { engine } from "../src/canvas";
+import { prompt } from "../src/context";
+import { advance, startRun } from "../src/runner";
+
+const canvas = engine(
+	readFileSync(
+		new URL("../../../apps/web/src/server/canvas.wasm", import.meta.url),
+	),
+);
+const fixture = () =>
+	JSON.parse(
+		readFileSync(
+			new URL("../../../target/cloud-fixture.json", import.meta.url),
+			"utf8",
+		),
+	);
+function message(text: string) {
+	return [
+		{ type: "text-start", id: "message" },
+		{ type: "text-delta", id: "message", delta: text },
+		{ type: "text-end", id: "message" },
+	];
+}
+function call(name: string, args: object) {
+	return {
+		type: "tool-call",
+		toolCallId: crypto.randomUUID(),
+		toolName: name,
+		input: JSON.stringify(args),
+	};
+}
+function step(run, parts, emit = undefined) {
+	const model = new MockLanguageModelV4({
+		doStream: async () => ({
+			stream: simulateReadableStream({
+				initialDelayInMs: 0,
+				chunkDelayInMs: 0,
+				chunks: [
+					...parts,
+					{
+						type: "finish",
+						finishReason: {
+							unified: parts.some((p) => p.type === "tool-call")
+								? "tool-calls"
+								: "stop",
+						},
+						usage: {
+							inputTokens: { total: 12, noCache: 12 },
+							outputTokens: { total: 15, text: 15 },
+						},
+					},
+				],
+			}),
+		}),
+	});
+	return advance(JSON.parse(JSON.stringify(run)), { canvas, model, emit });
+}
+
+test("only the requested host is allowed to run a saved model", () => {
+	const doc = fixture();
+	const bot = doc.agents[0];
+	expect(() => startRun(doc, bot.id, 0, true)).toThrow();
+	bot.model = { provider: "chatgpt", model: "user-choice" };
+	expect(() => startRun(doc, bot.id, 0, false)).toThrow();
+	expect(startRun(doc, bot.id, 0, true).local).toBe(true);
+	bot.model = { provider: "cloud", model: "other" };
+	expect(() => startRun(doc, bot.id, 0, false)).toThrow();
+});
+
+for (const mode of ["cloud", "chatgpt"]) {
+	test(
+		mode +
+			" resumes with the same logo tools, advisory rules and independent exceptions",
+		async () => {
+			const doc = fixture();
+			const bot = doc.agents[0];
+			const art = doc.logos[0];
+			if (mode === "chatgpt")
+				bot.model = { provider: "chatgpt", model: "test-model" };
+			const begin = startRun(doc, bot.id, 0, mode === "chatgpt");
+			const place = call("edit_layers", {
+				edits: [
+					{
+						op: "insert",
+						parent: 20,
+						layer: {
+							shape: "logo",
+							name: "Festival stamp",
+							bounds: { x: 2, y: 2, w: 60, h: 60 },
+							source: art.variants[0].source,
+						},
+					},
+				],
+			});
+			const add = call("add_rule", {
+				rule: {
+					product: "poster",
+					rationale: "Give the mark breathing room.",
+					check: {
+						kind: "logo_clear_space",
+						logo: art.id,
+						value: 0.5,
+						unit: "height",
+					},
+				},
+			});
+			const a = await step(begin, [place, add]);
+			const replay = await step(begin, [place, add]);
+			expect(replay.draft).toEqual(a.draft);
+			expect(a.draft.rules.length).toBe(doc.rules.length + 1);
+			const layer = a.draft.pages[0].children[2].children.at(-1).id;
+			const rule = a.draft.rules.at(-1).id;
+			const b = await step(a, [
+				call("switch_logo", { id: layer, source: art.variants[2].source }),
+				call("ignore_here", { layer, rule, reason: "Intentional edge stamp." }),
+			]);
+			expect(b.draft.pages[0].children[2].children.at(-1).kind.source).toBe(
+				art.variants[2].source,
+			);
+			expect(b.draft.exceptions[0]).toEqual({
+				layer,
+				rule,
+				reason: "Intentional edge stamp.",
+			});
+			const report = canvas(b.draft, { type: "lint", root: 20 }).reports.at(-1);
+			expect(report.ignored.length).toBe(1);
+			expect(report.issues).toBe(0);
+			const c = await step(b, [call("restore_check", { layer, rule })]);
+			expect(
+				canvas(c.draft, { type: "lint", root: 20 }).reports.at(-1).issues,
+			).toBe(1);
+			const chunks = [];
+			const done = await step(
+				c,
+				message("I chose the reversed variant."),
+				(chunk) => chunks.push(chunk),
+			);
+			expect(chunks.map((c) => c.type)).toEqual([
+				"text-start",
+				"text-delta",
+				"text-end",
+			]);
+			expect(done.done).toBe(true);
+			expect(done.draft.agents[0].notes[0].pin.replies[0].text).toBe(
+				"I chose the reversed variant.",
+			);
+			expect(done.history.length).toBe(0);
+			expect(await advance(done, { canvas })).toBe(done);
+			expect(doc.agents[0].notes[0].pin.replies.length).toBe(0);
+		},
+	);
+}
+
+const lesson = (guide: string) =>
+	call("train_style", {
+		example: 20,
+		guide,
+		brief: "Create a festival poster.",
+		rule: {
+			product: "poster",
+			rationale: "Readable at a distance.",
+			check: { kind: "minimum_text", px: 48 },
+		},
+	});
+const trial = (size: number) =>
+	call("design_product", {
+		design: {
+			name: "New poster",
+			product: "poster",
+			background: "Paper",
+			layers: [
+				{
+					shape: "text",
+					bounds: { x: 150, y: 240, w: 700, h: 100 },
+					text: "Festival",
+					size,
+					name: "Title",
+					fill: "Ultramarine",
+				},
+			],
+		},
+	});
+
+test("fresh trial receives no prior feedback or rejected designs", async () => {
+	const doc = fixture();
+	const run = startRun(doc, doc.agents[1].id, 0, false);
+	const a = await step(run, [lesson("Use readable type.")]);
+	expect(a.phase).toBe("trial");
+	expect(prompt(a)).not.toContain(doc.agents[1].notes[0].text);
+	const b = await step(a, [trial(28)]);
+	expect(b.phase).toBe("trainer");
+	expect(b.attempt).toBe(2);
+	expect(b.draft.pages[0].children.length).toBe(doc.pages[0].children.length);
+	expect(b.brief.issues.length).toBeGreaterThan(0);
+	const c = await step(b, [lesson("Set every line to 48px or larger.")]);
+	expect(c.history).toHaveLength(0);
+	expect(prompt(c)).not.toContain("28");
+	const done = await step(c, [trial(60)]);
+	expect(done.done).toBe(true);
+	expect(done.draft.pages[0].children.length).toBe(
+		doc.pages[0].children.length + 1,
+	);
+	expect(done.draft.rules.length).toBe(doc.rules.length + 1);
+	expect(done.draft.agents[1].notes[0].answer).toContain("2 trials");
+});
+
+test("three imperfect attempts keep only the latest draft with an honest review state", async () => {
+	const doc = fixture();
+	let run = startRun(doc, doc.agents[1].id, 0, false);
+	for (let i = 0; i < 3; i++) {
+		run = await step(run, [lesson(`Tip ${i}`)]);
+		run = await step(run, [trial(14 + i)]);
+	}
+	expect(run.done).toBe(true);
+	expect(run.draft.pages[0].children.length).toBe(
+		doc.pages[0].children.length + 1,
+	);
+	expect(run.draft.pages[0].children.at(-1).children[0].kind.size).toBe(16);
+	expect(run.draft.design_md).toBe("Tip 2");
+	expect(run.draft.agents[1].notes[0].answer).toContain("review");
+});

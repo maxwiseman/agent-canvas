@@ -1,40 +1,24 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-
+import Image from "next/image";
 import "../index.css";
-import Header from "@/components/header";
-import Providers from "@/components/providers";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
-  title: "agent-canvas",
-  description: "agent-canvas",
+	title: "Agent Canvas",
+	description: "Your design projects, synced from Agent Canvas on Mac.",
+	icons: { icon: "/mark.svg" },
 };
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <Providers>
-          <div className="grid grid-rows-[auto_1fr] h-svh">
-            <Header />
-            {children}
-          </div>
-        </Providers>
-      </body>
-    </html>
-  );
+export default function Layout({ children }: { children: React.ReactNode }) {
+	return (
+		<html lang="en">
+			<body>
+				<header className="top">
+					<a href="/" className="brand">
+						<Image unoptimized src="/mark.svg" width={35} height={35} alt="" />
+						Agent Canvas
+					</a>
+				</header>
+				{children}
+			</body>
+		</html>
+	);
 }

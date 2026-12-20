@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="plate" x2="0.22" y2="1">
+      <stop stop-color="#67a4ff"/>
+      <stop offset="0.52" stop-color="#365efa"/>
+      <stop offset="1" stop-color="#2939d9"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0.4" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#e0ebff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#plate)" d="M512 100C729 100 818 100 881 191C924 254 924 330 924 512C924 729 924 818 833 881C770 924 694 924 512 924C295 924 206 924 143 833C100 770 100 694 100 512C100 295 100 206 191 143C254 100 330 100 512 100Z"/>
+  <g fill="url(#paper)">
+    <rect x="232" y="232" width="283" height="283" rx="66"/>
+    <rect x="558" y="232" width="234" height="160" rx="58"/>
+    <rect x="232" y="558" width="160" height="234" rx="57"/>
+    <path d="M501 558H558V501Q558 435 624 435H726Q792 435 792 501V726Q792 792 726 792H501Q435 792 435 726V624Q435 558 501 558Z"/>
+  </g>
+  <g fill="#2939d9">
+    <rect x="305" y="328" width="45" height="88" rx="23"/>
+    <rect x="396" y="328" width="45" height="88" rx="23"/>
+  </g>
+</svg>

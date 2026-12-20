@@ -1,40 +1,49 @@
 {
-  "name": "web",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev --port 3001",
-    "build": "next build",
-    "check-types": "tsc --noEmit",
-    "start": "next start",
-    "env:generate": "varlock codegen",
-    "auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/src/schema/auth.ts --yes"
-  },
-  "dependencies": {
-    "@agent-canvas/auth": "workspace:*",
-    "@agent-canvas/db": "workspace:*",
-    "@agent-canvas/ui": "workspace:*",
-    "@swc/helpers": "^0.5.24",
-    "@tanstack/react-form": "^1.33.6",
-    "@varlock/nextjs-integration": "2.0.1",
-    "babel-plugin-react-compiler": "^1.0.0",
-    "better-auth": "catalog:",
-    "lucide-react": "catalog:",
-    "next": "^16.5.2",
-    "next-themes": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
-    "sonner": "catalog:",
-    "varlock": "catalog:",
-    "zod": "catalog:"
-  },
-  "devDependencies": {
-    "@agent-canvas/config": "workspace:*",
-    "@tailwindcss/postcss": "catalog:",
-    "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "tailwindcss": "catalog:",
-    "typescript": "catalog:"
-  }
+	"name": "web",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"dev": "next dev --hostname 127.0.0.1 --port 4301",
+		"build": "next build",
+		"check-types": "tsc --noEmit",
+		"start": "next start --hostname 127.0.0.1 --port 4301",
+		"build:local": "next build",
+		"env:generate": "varlock codegen",
+		"auth:generate": "varlock run -- bun x auth@latest generate --config src/services.ts --output ../../packages/db/src/schema/auth.ts --yes"
+	},
+	"dependencies": {
+		"@agent-canvas/auth": "workspace:*",
+		"@agent-canvas/db": "workspace:*",
+		"@agent-canvas/ui": "workspace:*",
+		"@swc/helpers": "^0.5.24",
+		"@tanstack/react-form": "^1.33.6",
+		"babel-plugin-react-compiler": "^1.0.0",
+		"better-auth": "catalog:",
+		"drizzle-orm": "catalog:",
+		"@agent-canvas/runner": "workspace:*",
+		"@vercel/functions": "4.0.5",
+		"@neondatabase/serverless": "^1.2.2",
+		"ws": "8.23.4",
+		"workflow": "5.13.1",
+		"lucide-react": "catalog:",
+		"next": "^16.5.2",
+		"next-themes": "catalog:",
+		"react": "catalog:",
+		"react-dom": "catalog:",
+		"sonner": "catalog:",
+		"server-only": "^0.0.1",
+		"varlock": "catalog:",
+		"zod": "catalog:",
+		"ai": "7.1.15"
+	},
+	"devDependencies": {
+		"@agent-canvas/config": "workspace:*",
+		"@tailwindcss/postcss": "catalog:",
+		"@types/node": "catalog:",
+		"@types/ws": "8.18.2",
+		"@types/react": "catalog:",
+		"@types/react-dom": "catalog:",
+		"tailwindcss": "catalog:",
+		"typescript": "catalog:"
+	}
 }

@@ -4,6 +4,7 @@ node_modules
 .pnp.js
 
 # Build outputs
+/target/
 dist
 build
 *.tsbuildinfo
@@ -56,3 +57,7 @@ coverage
 .cache
 tmp
 temp
+.eve/
+.workflow-data/
+.env*
+!.env.schema

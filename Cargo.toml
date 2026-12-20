@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["apps/desktop", "packages/canvas-core", "packages/canvas-cloud"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+rune = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580", default-features = false, features = [
+    "accessibility", "dbus", "embedded-fonts", "metal-backend",
+    "native-file-dialog", "svg", "x11",
+] }
+
+# Cargo only applies the root workspace's patches. Keep these on Rune's revision.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "7b724be4cec2bb6145ece229bca3e1ef13bfe580" }
+
+[profile.dev]
+debug = 0

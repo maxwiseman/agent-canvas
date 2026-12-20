@@ -209,3 +209,54 @@ impl Svg<'_> {
         self.out.push_str("</g>\n");
     }
 }
+/// Render a page or an isolated subtree, independent of the user's selection.
+/// A crop is measured in design pixels from the top left of the full preview.
+pub fn preview_svg(
+    doc: &Document,
+    root: crate::Id,
+    edge: u32,
+    crop: Option<Rect>,
+) -> Result<String, String> {
+    if !(32..=1536).contains(&edge) {
+        return Err("Preview size must be 32 to 1536 pixels.".into());
+    }
+    let node = doc.get(root).ok_or("Unknown preview layer.")?;
+    let mut art = if matches!(node.kind, Kind::Page) {
+        Scene {
+            doc: doc.clone(),
+            page: root,
+            selection: vec![],
+        }
+        .artwork()?
+    } else {
+        let mut layer = node.clone();
+        layer.hidden = false;
+        let bounds = layer
+            .visual_bounds()
+            .outset(layer.stroke.map_or(0., |s| s.width / 2.));
+        layer.bounds = layer.bounds.translated(Point::ZERO - bounds.origin());
+        Artwork {
+            name: layer.name.clone(),
+            layers: vec![layer],
+            size: bounds.size(),
+        }
+    };
+    if let Some(rect) = crop {
+        if !(0.01..=1e7).contains(&rect.w)
+            || !(0.01..=1e7).contains(&rect.h)
+            || !rect.origin().len().is_finite()
+            || rect.origin().len() > 1e7
+        {
+            return Err("Use a finite positive preview region.".into());
+        }
+        for layer in &mut art.layers {
+            layer.bounds = layer.bounds.translated(Point::ZERO - rect.origin());
+        }
+        art.size = rect.size();
+    }
+    let scale = edge as f32 / art.size.x.max(art.size.y);
+    if !scale.is_finite() || scale <= 0. {
+        return Err("This selection has no visible area.".into());
+    }
+    Ok(art.svg(doc, scale))
+}

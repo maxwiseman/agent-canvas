@@ -3,9 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { createOpenAI } from "@ai-sdk/openai";
-import binary from "../../../apps/web/public/canvas.wasm" with {
-	type: "file",
-};
+import binary from "../../../apps/web/public/canvas.wasm" with { type: "file" };
 import { engine } from "./canvas";
 import { advance, type Run, startRun } from "./runner";
 
@@ -65,7 +63,17 @@ async function main() {
 			attempt: run.attempt,
 			step: run.step,
 		});
-		run = await advance(run, { canvas, model: openai.responses(run.model) });
+		run = await advance(run, {
+			canvas,
+			model: openai.responses(run.model),
+			render: async (document, view, edge) => {
+				send({ type: "preview", document, view, edge });
+				const result = await receive();
+				if (typeof result.image !== "string")
+					throw new Error("Missing preview.");
+				return { data: result.image, mediaType: "image/png" };
+			},
+		});
 		send({ type: "checkpoint", state: run });
 		// Wait until the parent has durably stored the checkpoint.
 		if ((await receive()).saved !== true)

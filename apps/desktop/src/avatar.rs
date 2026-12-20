@@ -58,6 +58,9 @@ impl Mood {
     pub fn caption(tool: Option<&str>, phase: Option<&str>) -> &'static str {
         match tool.and_then(|s| s.rsplit('.').next()) {
             Some("inspect_canvas") => "Inspecting layers…",
+            Some("preview_artwork") => "Reviewing artwork…",
+            Some("inspect_vector") => "Reading path points…",
+            Some("edit_vector") => "Editing vector points…",
             Some("check_design") => "Checking brand rules…",
             Some("edit_layers") => "Editing layers…",
             Some("add_rule") => "Adding a brand rule…",
@@ -74,11 +77,13 @@ impl Mood {
     }
     pub fn during(tool: Option<&str>, phase: Option<&str>) -> Self {
         match tool.map(|name| name.rsplit('.').next().unwrap_or(name)) {
-            Some("inspect_canvas") => Self::Inspect,
+            Some("inspect_canvas" | "preview_artwork" | "inspect_vector") => Self::Inspect,
             Some("check_design" | "train_style" | "ignore_here" | "restore_check" | "add_rule") => {
                 Self::Check
             }
-            Some("edit_layers" | "change_avatar" | "switch_logo" | "write_guide") => Self::Design,
+            Some(
+                "edit_layers" | "edit_vector" | "change_avatar" | "switch_logo" | "write_guide",
+            ) => Self::Design,
             _ => match phase {
                 Some("trainer") => Self::Inspect,
                 Some("trial") => Self::Check,

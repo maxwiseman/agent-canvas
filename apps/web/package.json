@@ -34,7 +34,8 @@
 		"server-only": "^0.0.1",
 		"varlock": "catalog:",
 		"zod": "catalog:",
-		"ai": "7.1.15"
+		"ai": "7.1.15",
+		"sharp": "0.35.6"
 	},
 	"devDependencies": {
 		"@agent-canvas/config": "workspace:*",

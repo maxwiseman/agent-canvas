@@ -3,9 +3,15 @@ import { z } from "zod";
 import { CanvasError, type Engine, layers, type Operation } from "./canvas";
 import { getNote, inspect } from "./context";
 import type { Run } from "./runner";
-import { design, edits, id, lesson, rule } from "./schema";
+import { bounds, design, edits, id, lesson, pathEdit, rule } from "./schema";
 
 const descriptions = {
+	preview_artwork:
+		"See the actual rendered artwork in the next model step. Pass page, product, frame, group, linked instance, vector, text or placed image IDs. Optional crop in design pixels relative to the top left of the full preview. Garments show flat print artwork.",
+	inspect_vector:
+		"Read up to 64 exact path points, incoming and outgoing Bézier control points and segment commands, in layer-local px. Page with offset.",
+	edit_vector:
+		"Edit contour points and handles atomically. Use zero-based path and point indices from inspect_vector, in layer-local pixels. Move carries handles unless overridden, insert goes before index, split subdivides the following curve at t. Convert a basic shape only with convert=true.",
 	inspect_canvas:
 		"Read editable layer IDs, products, colors, text, and parent-relative bounds. Pass a layer ID for its subtree. Use offset to page through results.",
 	design_product:
@@ -30,6 +36,7 @@ const descriptions = {
 };
 
 export type Submission = {
+	guide?: boolean;
 	lesson?: boolean;
 	trial?: { passed: boolean; reproduced: boolean; issues: unknown };
 };
@@ -120,6 +127,38 @@ export function designTools(
 
 	return {
 		design_product,
+		preview_artwork: define(
+			"preview_artwork",
+			z.object({
+				views: z
+					.array(z.object({ id, crop: bounds.optional() }))
+					.min(1)
+					.max(6),
+			}),
+			({ views }) => {
+				const items = layers(run.draft);
+				if (views.some((view) => !items.some((i) => i.node.id === view.id)))
+					throw new CanvasError("Unknown layer ID. Inspect the canvas first.");
+				if ((run.views?.length ?? 0) + views.length > 6)
+					throw new CanvasError("Request up to six previews per step.");
+				run.views = [...(run.views ?? []), ...views];
+				return { requested: views };
+			},
+		),
+		inspect_vector: define(
+			"inspect_vector",
+			z.object({ id, offset: z.int().nonnegative().optional() }),
+			(input) => apply({ type: "inspect_vector", ...input }),
+		),
+		edit_vector: define(
+			"edit_vector",
+			z.object({
+				id,
+				convert: z.boolean().optional(),
+				edits: z.array(pathEdit).min(1).max(256),
+			}),
+			(input) => apply({ type: "edit_vector", ...input }),
+		),
 		inspect_canvas: define(
 			"inspect_canvas",
 			z.object({
@@ -167,7 +206,11 @@ export function designTools(
 		write_guide: define(
 			"write_guide",
 			z.object({ guide: z.string().trim().min(1).max(32000) }),
-			(input) => apply({ type: "guide", ...input }),
+			(input) => {
+				const result = apply({ type: "guide", ...input });
+				submission.guide = true;
+				return result;
+			},
 		),
 		train_style: define(
 			"train_style",

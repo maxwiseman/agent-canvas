@@ -1,6 +1,9 @@
 export type Mood = "idle" | "inspect" | "design" | "check" | "reply" | "paused";
 const toolActions: Record<string, [Mood, string]> = {
 	inspect_canvas: ["inspect", "Inspecting layers…"],
+	preview_artwork: ["inspect", "Reviewing artwork…"],
+	inspect_vector: ["inspect", "Reading path points…"],
+	edit_vector: ["design", "Editing vector points…"],
 	check_design: ["check", "Checking brand rules…"],
 	edit_layers: ["design", "Editing layers…"],
 	change_avatar: ["design", "Changing appearance…"],

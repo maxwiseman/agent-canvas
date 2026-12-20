@@ -3,8 +3,9 @@ import { advance, type Run } from "@agent-canvas/runner/runner";
 import type { UIMessageChunk } from "ai";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/services";
-import { canvas, validate } from "./canvas";
+import { agentCanvas, validate } from "./canvas";
 import { HttpError } from "./errors";
+import { previewFor } from "./preview";
 import { difference, saveProject, versionAt } from "./projects";
 
 const active = (id: string, ticket: string) =>
@@ -116,7 +117,8 @@ async function perform(id: string, ticket: string, expected: number) {
 		},
 	});
 	const { draft, ...state } = await advance(run, {
-		canvas,
+		canvas: agentCanvas,
+		render: previewFor(user),
 		emit: output.emit,
 		signal: AbortSignal.timeout(180000),
 	});

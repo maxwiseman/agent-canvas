@@ -34,31 +34,45 @@ function call(name: string, args: object) {
 		input: JSON.stringify(args),
 	};
 }
-function step(run, parts, emit = undefined) {
+function step(
+	run,
+	parts,
+	emit = undefined,
+	render = undefined,
+	capture = undefined,
+) {
 	const model = new MockLanguageModelV4({
-		doStream: async () => ({
-			stream: simulateReadableStream({
-				initialDelayInMs: 0,
-				chunkDelayInMs: 0,
-				chunks: [
-					...parts,
-					{
-						type: "finish",
-						finishReason: {
-							unified: parts.some((p) => p.type === "tool-call")
-								? "tool-calls"
-								: "stop",
+		doStream: async (request) => {
+			capture?.(request);
+			return {
+				stream: simulateReadableStream({
+					initialDelayInMs: 0,
+					chunkDelayInMs: 0,
+					chunks: [
+						...parts,
+						{
+							type: "finish",
+							finishReason: {
+								unified: parts.some((p) => p.type === "tool-call")
+									? "tool-calls"
+									: "stop",
+							},
+							usage: {
+								inputTokens: { total: 12, noCache: 12 },
+								outputTokens: { total: 15, text: 15 },
+							},
 						},
-						usage: {
-							inputTokens: { total: 12, noCache: 12 },
-							outputTokens: { total: 15, text: 15 },
-						},
-					},
-				],
-			}),
-		}),
+					],
+				}),
+			};
+		},
 	});
-	return advance(JSON.parse(JSON.stringify(run)), { canvas, model, emit });
+	return advance(JSON.parse(JSON.stringify(run)), {
+		canvas,
+		model,
+		emit,
+		render,
+	});
 }
 
 test("new projects, saved models, and published rates agree with the shared catalog", () => {
@@ -237,4 +251,96 @@ test("three imperfect attempts keep only the latest draft with an honest review 
 	expect(run.draft.pages[0].children.at(-1).children[0].kind.size).toBe(16);
 	expect(run.draft.design_md).toBe("Tip 2");
 	expect(run.draft.agents[1].notes[0].answer).toContain("review");
+});
+for (const local of [true, false]) {
+	test(
+		(local ? "local" : "hosted") +
+			" native previews are scoped to one model step and never copied into checkpoints or events",
+		async () => {
+			const doc = fixture();
+			const bot = doc.agents[0];
+			if (local) bot.model = { provider: "chatgpt", model: "example" };
+			const events = [];
+			const input = [];
+			const renders = [];
+			const data =
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBApN+jbkAAAAASUVORK5CYII=";
+			const stream = (run, parts) =>
+				step(
+					run,
+					parts,
+					(chunk) => {
+						events.push(chunk);
+					},
+					async (_, view, edge) => {
+						renders.push([view.id, edge]);
+						return { data, mediaType: "image/png" };
+					},
+					(req) => input.push(req.prompt),
+				);
+			const views = [
+				{ id: 1 },
+				{ id: 20 },
+				{ id: 21, crop: { x: 0, y: 0, w: 84, h: 72 } },
+			];
+			const start = startRun(doc, bot.id, 0, local);
+			const read = await stream(start, [
+				call("preview_artwork", { views }),
+				call("inspect_vector", { id: 21 }),
+			]);
+			expect(read.views).toEqual(views);
+			expect(JSON.stringify(read.history)).toContain("incoming");
+			expect(JSON.stringify(read.history)).not.toContain(data);
+			const edit = await stream(read, [
+				call("edit_vector", {
+					id: 21,
+					edits: [{ op: "move", path: 0, index: 0, at: { x: 30, y: 22 } }],
+				}),
+			]);
+			expect(JSON.stringify(edit.history)).not.toContain(data);
+			const result = canvas(edit.draft, {
+				type: "inspect_vector",
+				id: 21,
+			}).result;
+			expect(result.points[0].at.x).toBeCloseTo(30, 3);
+			const end = await stream(edit, message("Verified."));
+			expect(end.done).toBe(true);
+			expect(renders).toEqual([
+				[21, 1024],
+				[1, 768],
+				[20, 768],
+				[21, 768],
+			]);
+			const images = input.map((messages) =>
+				messages.flatMap((m) =>
+					Array.isArray(m.content)
+						? m.content.filter((c) => c.mediaType === "image/png")
+						: [],
+				),
+			);
+			expect(images.map((arr) => arr.length)).toEqual([1, 3, 0]);
+			const file = images[0][0];
+			expect(file.type).toBe("file");
+			expect(file.data.data).toBe(data);
+			expect(JSON.stringify(events)).not.toContain(data);
+		},
+	);
+}
+test("an invalid preview or vector edit gives actionable feedback without mutating the draft", async () => {
+	const doc = fixture();
+	const start = startRun(doc, doc.agents[0].id, 0, false);
+	const read = await step(start, [
+		call("preview_artwork", { views: [{ id: 9999 }] }),
+		call("edit_vector", {
+			id: 21,
+			edits: [
+				{ op: "remove", path: 0, index: 1 },
+				{ op: "move", path: 9999, index: 1, at: { x: 10, y: 10 } },
+			],
+		}),
+	]);
+	expect(read.draft).toEqual(start.draft);
+	expect(read.views).toBeUndefined();
+	expect(JSON.stringify(read.history)).toContain("Unknown layer ID");
+	expect(JSON.stringify(read.history)).toContain("Unknown contour");
 });

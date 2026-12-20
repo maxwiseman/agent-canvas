@@ -12,12 +12,33 @@ export const product = z.enum([
 	"hoodie",
 	"pass",
 ]);
-const bounds = z.object({
+export const bounds = z.object({
 	x: z.number(),
 	y: z.number(),
 	w: z.number().positive(),
 	h: z.number().positive(),
 });
+const point = z.object({ x: z.number(), y: z.number() });
+const anchor = { path: z.int().nonnegative(), index: z.int().nonnegative() };
+export const pathEdit = z.discriminatedUnion("op", [
+	z.object({
+		op: z.literal("move"),
+		...anchor,
+		at: point.optional(),
+		incoming: point.optional(),
+		outgoing: point.optional(),
+	}),
+	z.object({
+		op: z.literal("insert"),
+		...anchor,
+		at: point,
+		incoming: point.optional(),
+		outgoing: point.optional(),
+	}),
+	z.object({ op: z.literal("split"), ...anchor, t: z.number().gt(0).lt(1) }),
+	z.object({ op: z.literal("remove"), ...anchor }),
+	z.object({ op: z.literal("close"), path: anchor.path, closed: z.boolean() }),
+]);
 const label = z.string().trim().min(1).max(160);
 const style = {
 	text: z.string().max(5000).optional(),

@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { models } from "@agent-canvas/runner/models";
+import sharp from "sharp";
 import { Editor } from "../src/editor/editor";
 import { bind, diff } from "../src/editor/engine";
 import { idleMs, StreamText } from "../src/editor/room";
+import { renderArtwork } from "../src/server/render";
 
 const module = new WebAssembly.Module(
 	readFileSync(new URL("../public/canvas.wasm", import.meta.url)),
@@ -305,4 +308,52 @@ test("a reopened project prefers the most recent valid prompt, even when an olde
 	expect(tab.commentRecipient).toBe(b);
 	tab.room.runs = [run(a, 19)];
 	expect(tab.commentRecipient).toBe(b);
+});
+test("scoped image references render the right pixels for a page, subtree, crop or selected bitmap", async () => {
+	const e = client();
+	const art = e.doc.pages[0].children
+		.find((n) => n.id === 20)
+		.children.find((n) => n.id === 21);
+	const bytes = await sharp({
+		create: { width: 16, height: 16, channels: 3, background: "#f9041a" },
+	})
+		.png()
+		.toBuffer();
+	const b64 = bytes.toString("base64");
+	const hash = createHash("sha256").update(b64).digest("hex");
+	art.kind = { type: "image", data_uri: `data:image/png;base64,~${hash}` };
+	art.rotation = 0;
+	const loads = [];
+	const read = async (key) => {
+		loads.push(key);
+		return b64;
+	};
+	const selected = await renderArtwork(
+		e.engine,
+		e.doc,
+		{ id: 21, crop: { x: 20, y: 30, w: 150, h: 75 } },
+		192,
+		read,
+	);
+	const { data, info } = await sharp(selected)
+		.raw()
+		.toBuffer({ resolveWithObject: true });
+	expect([info.width, info.height]).toEqual([192, 96]);
+	const mid = (96 + 192 * 48) * 3;
+	expect(data[mid]).toBeGreaterThan(241);
+	expect(data[mid + 1]).toBeLessThan(16);
+	expect(data[mid + 2]).toBeLessThan(35);
+	for (const id of [20, 1, 22]) {
+		const out = await renderArtwork(e.engine, e.doc, { id }, 280, read);
+		const meta = await sharp(out).metadata();
+		expect(Math.max(meta.width, meta.height)).toBe(280);
+		expect(meta.format).toBe("jpeg");
+	}
+	expect(loads).toEqual([hash, hash, hash]);
+	await expect(
+		renderArtwork(e.engine, e.doc, { id: 21 }, 128, async () => "bad"),
+	).rejects.toThrow("Incomplete image");
+	await expect(
+		renderArtwork(e.engine, e.doc, { id: 567890 }, 128, read),
+	).rejects.toThrow();
 });

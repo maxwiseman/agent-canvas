@@ -16,23 +16,30 @@ export function inspect(
 	});
 	return {
 		total: found.length,
-		items: found.slice(offset, offset + 50).map(({ node: n, parent }) => ({
-			id: n.id,
-			name: n.name.slice(0, 120),
-			type: n.kind.type,
-			product: n.product,
-			parent,
-			bounds: n.bounds,
-			source: n.kind.source,
-			fill: n.fill,
-			rotation: n.rotation || undefined,
-			locked: n.locked || undefined,
-			hidden: n.hidden || undefined,
-			text:
-				n.kind.type === "text"
-					? { ...n.kind, text: n.kind.text?.slice(0, 240) }
-					: undefined,
-		})),
+		items: found
+			.slice(offset, offset + 50)
+			.map(({ node: n, parent, page }) => ({
+				id: n.id,
+				name: n.name.slice(0, 120),
+				type: n.kind.type,
+				page,
+				stroke: n.stroke,
+				gradient: n.gradient,
+				radius: n.radius,
+				opacity: n.opacity,
+				product: n.product,
+				parent,
+				bounds: n.bounds,
+				source: n.kind.source,
+				fill: n.fill,
+				rotation: n.rotation || undefined,
+				locked: n.locked || undefined,
+				hidden: n.hidden || undefined,
+				text:
+					n.kind.type === "text"
+						? { ...n.kind, text: n.kind.text?.slice(0, 240) }
+						: undefined,
+			})),
 	};
 }
 export function getNote(doc: Canvas, agentId: string, noteIndex: number) {

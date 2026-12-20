@@ -17,6 +17,9 @@ enum PortraitState: Equatable {
   static func action(tool: String, phase: String) -> (Self, String) {
     switch tool.split(separator: ".").last {
     case "inspect_canvas": return (.inspect, "Inspecting layers…")
+    case "preview_artwork": return (.inspect, "Reviewing artwork…")
+    case "inspect_vector": return (.inspect, "Reading path points…")
+    case "edit_vector": return (.design, "Editing vector points…")
     case "check_design": return (.check, "Checking brand rules…")
     case "change_avatar": return (.design, "Changing appearance…")
     case "edit_layers": return (.design, "Editing layers…")

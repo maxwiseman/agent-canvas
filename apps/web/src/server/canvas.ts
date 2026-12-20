@@ -19,12 +19,14 @@ export {
 } from "@agent-canvas/runner/canvas";
 
 let cached: Engine | undefined;
+export const agentCanvas: Engine = (document, action) => {
+	cached ??= engine(readFileSync(join(process.cwd(), "public/canvas.wasm")));
+	return cached(document, action);
+};
+
 export const canvas: Engine = (document, action) => {
-	cached ??= engine(
-		readFileSync(join(process.cwd(), "public/canvas.wasm")),
-	);
 	try {
-		return cached(document, action);
+		return agentCanvas(document, action);
 	} catch (e) {
 		if (e instanceof CanvasError) {
 			if (e.message === "Another editor changed the same property.")

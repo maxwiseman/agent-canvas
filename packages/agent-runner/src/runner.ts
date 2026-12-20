@@ -10,6 +10,12 @@ import { getNote, guide, prompt } from "./context";
 import { instructions } from "./instructions";
 import { defaultModel, prices as hosted } from "./models";
 import { designTools, type Submission } from "./tools";
+import {
+	importingBrand,
+	modelInput,
+	type Preview,
+	type Renderer,
+} from "./vision";
 
 export type Phase = "designer" | "trainer" | "trial";
 export type Run = {
@@ -28,6 +34,7 @@ export type Run = {
 	inputTokens: number;
 	outputTokens: number;
 	history: ModelMessage[];
+	views?: Preview[];
 	brief?: {
 		lesson: { example: number; rule: unknown; brief: string; feedback: string };
 		product: string;
@@ -82,6 +89,7 @@ function begin(run: Run, phase: Phase) {
 	run.phase = phase;
 	run.phaseStep = 0;
 	run.history = [];
+	delete run.views;
 	run.inputTokens = 0;
 	run.outputTokens = 0;
 }
@@ -95,6 +103,7 @@ function finish(run: Run, text: string) {
 	if (run.draft.next_id === run.firstId) run.draft.next_id = run.initialId;
 	run.done = true;
 	run.history = [];
+	delete run.views;
 	delete run.brief;
 }
 
@@ -112,6 +121,7 @@ function exhausted(run: Run) {
 export type Emit = (chunk: UIMessageChunk) => void | Promise<void>;
 export type Runtime = {
 	canvas: Engine;
+	render?: Renderer;
 	model?: LanguageModel;
 	emit?: Emit;
 	signal?: AbortSignal;
@@ -122,7 +132,7 @@ export type Runtime = {
 // so restarting an interrupted step cannot duplicate an edit on the canvas.
 export async function advance(
 	saved: Run,
-	{ canvas, model, emit, signal }: Runtime,
+	{ canvas, render, model, emit, signal }: Runtime,
 ): Promise<Run> {
 	if (saved.done) return saved;
 	if (saved.version !== 1)
@@ -136,6 +146,8 @@ export async function advance(
 	if (!run.history.length)
 		run.history = [{ role: "user", content: prompt(run) }];
 	const tools = designTools(run, canvas, submission);
+	const messagesForStep = await modelInput(run, render);
+	delete run.views;
 	let failed = false;
 	const agent = new ToolLoopAgent({
 		model: model ?? run.model,
@@ -160,7 +172,7 @@ export async function advance(
 		},
 	});
 	const stream = await agent.stream({
-		messages: run.history,
+		messages: messagesForStep,
 		abortSignal: signal,
 		timeout: 175_000,
 	});
@@ -199,7 +211,12 @@ export async function advance(
 	run.phaseStep++;
 	run.inputTokens += usage.inputTokens ?? 0;
 	run.outputTokens += usage.outputTokens ?? 0;
-	if (submission.lesson) {
+	if (importingBrand(run) && submission.guide) {
+		finish(
+			run,
+			"I created the **design guide** from the imported brand assets. You can review and edit it in the project’s design guide.",
+		);
+	} else if (submission.lesson) {
 		begin(run, "trial");
 	} else if (submission.trial && run.brief) {
 		const { passed, reproduced, issues } = submission.trial;
@@ -235,6 +252,8 @@ export async function advance(
 			run,
 			"I saved the guide and rule. The designer didn’t submit a fresh design, so the lesson still needs review.",
 		);
+	} else if (importingBrand(run) && !run.draft.design_md.trim()) {
+		throw new Error("Guide generation did not complete.");
 	} else if (calls.length) {
 		finish(
 			run,

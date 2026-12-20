@@ -20,6 +20,7 @@ mod files;
 mod icons;
 mod interaction;
 mod paint;
+mod preview;
 mod product;
 mod state;
 mod summary;

@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod changes;
+mod paths;
 mod studio;
 
 #[derive(Deserialize)]
@@ -22,6 +23,22 @@ struct Request {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     Models,
+    Preview {
+        root: Id,
+        edge: u32,
+        crop: Option<Rect>,
+    },
+    InspectVector {
+        id: Id,
+        #[serde(default)]
+        offset: usize,
+    },
+    EditVector {
+        id: Id,
+        edits: Vec<paths::Op>,
+        #[serde(default)]
+        convert: bool,
+    },
     New {
         #[serde(default)]
         sample: bool,
@@ -360,6 +377,15 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
             selection,
             commands,
         } => return studio::update(doc, page, selection, commands),
+        Action::Preview { root, edge, crop } => {
+            return Ok(json!({"svg":canvas_core::export::preview_svg(&doc,root,edge,crop)?}));
+        }
+        Action::InspectVector { id, offset } => {
+            return Ok(json!({"result":paths::inspect(&doc,id,offset)?}));
+        }
+        Action::EditVector { id, edits, convert } => {
+            result = paths::edit(&mut doc, id, edits, convert)?
+        }
         Action::View { page } => return studio::view(&doc, page),
         Action::Hit {
             page,

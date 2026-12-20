@@ -3,6 +3,7 @@
 //! cannot choose the destination, auth header, or subscription model.
 use super::{chatgpt, network};
 use crate::avatar::Mood;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 pub struct Update(pub String, pub Mood);
 use canvas_core::{Document, Id};
@@ -286,6 +287,10 @@ fn drive(
                         Mood::during(None, phase),
                     ));
                 }
+                Some("preview") => {
+                    let image = preview(&mut packet, &chunks).ok();
+                    send(&mut pipe, &json!({"image":image}))?;
+                }
                 Some("request") => {
                     if !valid_request(&packet["body"], &model) {
                         return Err("Unexpected subscription request.".into());
@@ -318,6 +323,27 @@ fn drive(
     let _ = child.wait();
     outcome
 }
+fn preview(packet: &mut Value, chunks: &HashMap<String, String>) -> Result<String, String> {
+    let mut doc: Document =
+        serde_json::from_value(packet["document"].take()).map_err(|_| FAILED)?;
+    network::hydrate(&mut doc, |id| {
+        chunks
+            .get(id)
+            .cloned()
+            .ok_or_else(|| "Missing project image.".to_owned().into())
+    })
+    .map_err(|e| e.message)?;
+    doc.validate()?;
+    let root = packet["view"]["id"].as_u64().ok_or(FAILED)?;
+    let edge = packet["edge"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or(FAILED)?;
+    let crop = serde_json::from_value(packet["view"]["crop"].take()).map_err(|_| FAILED)?;
+    let svg = canvas_core::export::preview_svg(&doc, root, edge, crop)?;
+    crate::preview::png(&svg).map(|pixels| STANDARD.encode(pixels))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,7 +351,7 @@ mod tests {
     use uuid::Uuid;
 
     fn project() -> (Document, Id) {
-        let mut doc = Document::new("Subscription test");
+        let mut doc = canvas_core::example::festival();
         let agent = doc.add_agent("Dot".into(), false, 55);
         let a = doc.agent_mut(agent).unwrap();
         a.model = AgentModel::ChatGpt {
@@ -333,13 +359,27 @@ mod tests {
         };
         a.notes.push(Note {
             text: "Review the canvas".into(),
-            layer: None,
+            layer: Some(21),
             feedback: false,
             context: "Page".into(),
             answer: None,
             pin: None,
         });
         (doc, agent)
+    }
+
+    #[test]
+    fn subsampled_artwork_is_a_real_png_for_the_local_runner() {
+        let doc = canvas_core::example::festival();
+        for id in [1, 20, 21] {
+            let mut packet = json!({"document":doc,"view":{"id":id},"edge":208});
+            let decoded = STANDARD
+                .decode(preview(&mut packet, &HashMap::new()).unwrap())
+                .unwrap();
+            let frame = image::load_from_memory(&decoded).unwrap().into_rgb8();
+            assert_eq!(frame.width().max(frame.height()), 208);
+            assert!(frame.pixels().any(|c| c[2] > 180 && c[0] < 60));
+        }
     }
 
     #[test]
@@ -411,6 +451,14 @@ mod tests {
             |body, show| {
                 assert_eq!(body["input"][0]["role"], "developer");
                 assert_eq!(body["tools"][0]["name"], "canvas");
+                let part = &body["input"][1]["content"][2];
+                assert_eq!(part["type"], "input_image");
+                assert!(
+                    part["image_url"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("data:image/png;base64,iVBOR")
+                );
                 simulated_stream(show)
             },
             &mut |text| shown.push(text.0),

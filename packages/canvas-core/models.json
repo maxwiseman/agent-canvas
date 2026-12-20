@@ -1,5 +1,12 @@
 [
 	{
+		"id": "openai/gpt-6.3-astra",
+		"name": "GPT-6.3 Astra",
+		"input": 8,
+		"output": 40,
+		"legacy": false
+	},
+	{
 		"id": "openai/gpt-6-luna",
 		"name": "GPT-6 Luna",
 		"input": 0.1,
@@ -18,13 +25,6 @@
 		"name": "GPT-6.2 Sol",
 		"input": 2,
 		"output": 10,
-		"legacy": false
-	},
-	{
-		"id": "openai/gpt-6.3-astra",
-		"name": "GPT-6.3 Astra",
-		"input": 8,
-		"output": 40,
 		"legacy": false
 	},
 	{

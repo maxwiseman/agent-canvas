@@ -16,6 +16,9 @@ export type Layer = {
 	product?: string;
 	bounds: { x: number; y: number; w: number; h: number };
 	fill?: { rgb?: number; swatch?: number };
+	stroke?: unknown;
+	gradient?: unknown;
+	radius?: number;
 	rotation: number;
 	opacity: number;
 	hidden: boolean;
@@ -60,6 +63,7 @@ export type Canvas = {
 };
 export type Operation = Record<string, unknown> & { type: string };
 export type EngineResult = {
+	svg?: string;
 	error?: string;
 	document?: Canvas;
 	result?: Record<string, unknown>;

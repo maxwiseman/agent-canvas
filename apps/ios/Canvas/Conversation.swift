@@ -383,7 +383,7 @@ struct NoteBubble: View {
   }
   @ViewBuilder private func line(_ text: String, fromAgent: Bool) -> some View {
     if fromAgent {
-      Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+      ChatMarkdown(text: text).equatable().frame(maxWidth: .infinity, alignment: .leading)
     } else {
       HStack {
         Spacer(minLength: 24)

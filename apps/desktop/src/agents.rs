@@ -410,7 +410,7 @@ impl Messages {
     }
 
     pub fn reply(self, key: String, content: &str) -> El {
-        self.text(content).key(key).w_full()
+        crate::markdown::message(content, self.t, self.compact).key(key)
     }
 
     fn actions(self, s: &Studio, agent: &Agent, index: usize, note: &Note) -> Option<El> {

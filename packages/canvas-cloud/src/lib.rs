@@ -23,6 +23,9 @@ struct Request {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     Models,
+    Markdown {
+        text: String,
+    },
     Preview {
         root: Id,
         edge: u32,
@@ -355,6 +358,9 @@ fn assess(doc: &Document, root: Option<Id>) -> Result<Value, String> {
 pub fn execute(input: &[u8]) -> Result<Value, String> {
     let Request { document, action } =
         serde_json::from_slice(input).map_err(|e| format!("Invalid canvas input. {e}"))?;
+    if let Action::Markdown { text } = action {
+        return Ok(json!({"blocks": canvas_core::markdown::parse(&text)}));
+    }
     if let Action::Models = action {
         return Ok(json!({"models": canvas_core::hosted_models()}));
     }
@@ -371,7 +377,7 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
     doc.validate()?;
     let mut result = json!({});
     match action {
-        Action::New { .. } | Action::Models => unreachable!(),
+        Action::New { .. } | Action::Models | Action::Markdown { .. } => unreachable!(),
         Action::Studio {
             page,
             selection,

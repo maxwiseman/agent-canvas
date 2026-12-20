@@ -19,6 +19,7 @@ mod fields;
 mod files;
 mod icons;
 mod interaction;
+mod markdown;
 mod paint;
 mod preview;
 mod product;
@@ -133,6 +134,12 @@ fn main() {
             }),
             ("agent", |s| demo_bot(s, false)),
             ("conversation", |s| demo_messages(s, false)),
+            ("markdown", |s| {
+                demo_messages(s, false);
+                let notes = &mut s.editor.scene.doc.agents.last_mut().unwrap().notes;
+                notes.truncate(1);
+                notes[0].answer=Some("## Forma Festival\nUse **Ultramarine** for the primary mark and *warm paper* as the base.\n\n- Leave `24 px` of clear space on each side.\n- Check the [design system](https://example.com).\n\n> Use the reversed mark on dark backgrounds.\n\n| Color | Value |\n|:---|:---|\n| Ink | `#141416` |\n| Paper | `#F9F5EC` |\n\n```css\n--accent: #2038ed;\n```".into());
+            }),
             ("conversation-pip", |s| demo_messages(s, true)),
             ("reference", |s: &mut Studio| {
                 s.select(20, false);

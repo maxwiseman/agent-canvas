@@ -8,5 +8,6 @@ publish = false
 cloud = []
 
 [dependencies]
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde.workspace = true
 serde_json.workspace = true

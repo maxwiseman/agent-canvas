@@ -1894,3 +1894,89 @@ body:has(.studio) > .top {
 		}
 	}
 }
+.studio .message .markdown {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.65em;
+	& :is(p, h2, h3, h4, h5, h6, pre, blockquote, hr) {
+		margin: 0;
+	}
+	& :is(h2, h3, h4, h5, h6, strong, th) {
+		font-weight: 650;
+	}
+	& :is(h2, h3, h4, h5, h6) {
+		line-height: 1.35;
+	}
+	& h2 {
+		font-size: 1.4em;
+	}
+	& h3 {
+		font-size: 1.25em;
+	}
+	& :is(h4, h5, h6) {
+		font-size: 1.1em;
+	}
+	& a {
+		color: var(--link);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	& hr {
+		border: 0;
+		border-top: 1px solid var(--line);
+	}
+	& blockquote {
+		padding-inline-start: 12px;
+		border-inline-start: 3px solid var(--line);
+	}
+	& .item {
+		display: flex;
+		gap: 0.5em;
+	}
+	& .item + .item {
+		margin-top: -0.26em;
+	}
+	& .marker {
+		min-width: 1em;
+		color: var(--muted);
+	}
+	& code {
+		font:
+			0.92em / 1.5 ui-monospace,
+			monospace;
+	}
+	& :not(pre) > code {
+		background: var(--soft);
+		padding: 0.12em 0.28em;
+		border-radius: 4px;
+	}
+	& .code-block {
+		min-width: 0;
+		background: var(--soft);
+		padding: 10px 14px;
+		border-radius: 11px;
+	}
+	& .code-block small {
+		display: block;
+		margin-bottom: 0.38em;
+		color: var(--muted);
+	}
+	& pre,
+	.table-scroll {
+		overflow: auto;
+	}
+	& table {
+		border-collapse: collapse;
+		width: 100%;
+		font-size: 0.95em;
+	}
+	& :is(th, td) {
+		padding: 0.46em 0.75em;
+		text-align: start;
+		border: 1px solid var(--line);
+		min-width: 7em;
+	}
+	& th {
+		background: var(--soft);
+	}
+}

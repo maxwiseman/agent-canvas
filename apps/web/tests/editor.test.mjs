@@ -2,9 +2,12 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { models } from "@agent-canvas/runner/models";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { Editor } from "../src/editor/editor";
 import { bind, diff } from "../src/editor/engine";
+import { Markdown } from "../src/editor/markdown";
 import { idleMs, StreamText } from "../src/editor/room";
 import { renderArtwork } from "../src/server/render";
 
@@ -356,4 +359,24 @@ test("scoped image references render the right pixels for a page, subtree, crop 
 	await expect(
 		renderArtwork(e.engine, e.doc, { id: 567890 }, 128, read),
 	).rejects.toThrow();
+});
+test("chat renders streamed markdown as inert, accessible elements", () => {
+	const { engine } = client();
+	const text =
+		"## Scale\n**Logo** `24 px`\n\n> Note\n\n| Width | Height |\n|--|--|\n| 8 | 4 |\n\n[Help](https://example.org) ![alt](https://example.org/track) [unsafe](javascript:alert) <script>alert(1)</script>";
+	const output = renderToStaticMarkup(
+		createElement(Markdown, { engine, text, live: true }),
+	);
+	for (const item of [
+		"<h3>",
+		"<strong>Logo</strong>",
+		"<code>24 px</code>",
+		"<blockquote>",
+		"<table>",
+		'href="https://example.org"',
+		'aria-live="polite"',
+	])
+		expect(output).toContain(item);
+	for (const item of ["<script>", "<img", "/track", "javascript:"])
+		expect(output).not.toContain(item);
 });

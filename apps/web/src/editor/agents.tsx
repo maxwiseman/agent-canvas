@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChatSummary, Reference } from "./chat-reference";
+import { Markdown } from "./markdown";
 import { type Agent, models, type Note, type Point } from "./types";
 import { Avatar, Confirm, IconButton, Segments, useEditor, Window } from "./ui";
 
@@ -108,21 +109,24 @@ function Message({
 					)}
 				</div>
 			)}
-			{pin?.replies.map((reply, i) => (
-				<p
-					className={reply.from_agent ? "from-agent" : "from-me"}
-					key={`${pin.id}.${i}`}
-				>
-					{reply.text}
-				</p>
-			))}
-			{note.answer && <p className="from-agent">{note.answer}</p>}
+			{pin?.replies.map((reply, i) =>
+				reply.from_agent ? (
+					<Markdown
+						key={`${pin.id}.${i}`}
+						engine={e.engine}
+						text={reply.text}
+					/>
+				) : (
+					<p className="from-me" key={`${pin.id}.${i}`}>
+						{reply.text}
+					</p>
+				),
+			)}
+			{note.answer && <Markdown engine={e.engine} text={note.answer} />}
 			{live &&
 				waiting &&
 				(state.reply ? (
-					<p className="from-agent" aria-live="polite">
-						{state.reply}
-					</p>
+					<Markdown engine={e.engine} text={state.reply} live />
 				) : (
 					<p className="progress" role="status">
 						<Avatar seed={agent.avatar} size={30} agent={agent.id} />

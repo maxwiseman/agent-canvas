@@ -16,6 +16,7 @@ mod geometry;
 mod history;
 mod layout;
 pub mod lint;
+pub mod markdown;
 mod product;
 mod vector;
 pub use product::*;

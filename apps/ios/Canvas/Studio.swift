@@ -25,19 +25,6 @@ enum Tool: String, CaseIterable, Identifiable {
   }
   var drawsPath: Bool { self == .pencil || self == .pen }
   static let shapes: [Self] = [.rectangle, .ellipse, .polygon, .star, .line, .arrow]
-  func kind(backward: Bool) -> Fields {
-    switch self {
-    case .line, .arrow: return ["type": "line", "reverse": backward, "arrow": self == .arrow]
-    case .star: return ["type": "polygon", "sides": 5, "inner": 0.48]
-    case .polygon: return ["type": "polygon", "sides": 3]
-    case .text:
-      return [
-        "type": "text", "text": "Text", "family": "Helvetica Neue", "size": 42, "weight": 500,
-        "italic": false, "tracking": 0, "line_height": 1.2, "align": "start",
-      ]
-    default: return ["type": rawValue]
-    }
-  }
 }
 
 enum Inspector: String, Identifiable, CaseIterable {

@@ -137,39 +137,4 @@ extension Studio {
       fit(selected: true)
     }
   }
-  func create(_ tool: Tool, from start: CGPoint, to end: CGPoint, points: [CGPoint]) {
-    if tool == .comment {
-      at(start)
-      return
-    }
-    if tool.drawsPath {
-      guard points.count > 1 else { return }
-      let closed = tool == .pen && start.distance(to: end) * zoom < 12
-      let path =
-        points.count > 2048
-        ? stride(from: 0, to: points.count, by: Int(ceil(Double(points.count) / 2048))).map {
-          points[$0]
-        } : points
-      if edit(["op": "path", "points": path.map(\.fields), "closed": closed]) != nil && tool == .pen
-      {
-        self.tool = .move
-      }
-      return
-    }
-    let reverse = (end.x - start.x) * (end.y - start.y) < 0
-    var rect = CGRect(
-      x: min(start.x, end.x), y: min(start.y, end.y), width: max(1, abs(start.x - end.x)),
-      height: max(1, abs(start.y - end.y)))
-    if start.distance(to: end) * zoom < 5 {
-      let size =
-        tool == .text
-        ? CGSize(width: 275, height: 60)
-        : (tool == .frame ? CGSize(width: 360, height: 540) : CGSize(width: 110, height: 110))
-      rect = CGRect(origin: start, size: size)
-    }
-    guard edit(["op": "draw", "kind": tool.kind(backward: reverse), "bounds": rect.fields]) != nil
-    else { return }
-    self.tool = .move
-    if tool == .text { sheet = .text }
-  }
 }

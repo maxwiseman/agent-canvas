@@ -18,20 +18,8 @@ extension UIColor {
   }
 }
 
-struct DragPreview {
-  let ids: Set<Int>
-  let before: CGRect
-  let after: CGRect
-  func frame(_ rect: CGRect, parent: CGPoint) -> CGRect {
-    let sx = after.width / max(0.01, before.width)
-    let sy = after.height / max(0.01, before.height)
-    return CGRect(
-      x: after.minX + (parent.x + rect.minX - before.minX) * sx - parent.x,
-      y: after.minY + (parent.y + rect.minY - before.minY) * sy - parent.y,
-      width: rect.width * sx, height: rect.height * sy)
-  }
-}
-
+// The interactive surface lives in Rune. This offscreen painter supplies
+// raster exports, chat reference images and small component thumbnails.
 @MainActor
 final class ScenePainter {
   private static let effects = CIContext(options: [.cacheIntermediates: false])
@@ -43,7 +31,7 @@ final class ScenePainter {
   private let canvasSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
   func draw(
-    _ context: CGContext, studio: Studio, preview: DragPreview? = nil, flat: Bool? = nil,
+    _ context: CGContext, studio: Studio, flat: Bool? = nil,
     only: Set<Int> = []
   ) {
     if revision != studio.generation || pageID != studio.pageID
@@ -61,7 +49,7 @@ final class ScenePainter {
           context.saveGState()
           context.translateBy(x: offset.x, y: offset.y)
         }
-        layer(context, studio, node, origin: offset, preview: preview, flat: flat ?? studio.flat)
+        layer(context, studio, node, flat: flat ?? studio.flat)
         if offset != .zero { context.restoreGState() }
       } else {
         for child in node.children { visit(child, offset + node.frame.origin) }
@@ -112,7 +100,7 @@ final class ScenePainter {
       context.translateBy(x: 40, y: 40)
       context.scaleBy(x: scale, y: scale)
       context.translateBy(x: -rect.midX, y: -rect.midY)
-      self.layer(context, studio, layer, origin: .zero, preview: nil, flat: true)
+      self.layer(context, studio, layer, flat: true)
     }
   }
 
@@ -234,20 +222,16 @@ final class ScenePainter {
     }
   }
   private func layer(
-    _ context: CGContext, _ studio: Studio, _ node: Payload, origin: CGPoint, preview: DragPreview?,
+    _ context: CGContext, _ studio: Studio, _ node: Payload,
     flat: Bool
   ) {
     guard !node["hidden"].bool, node["opacity"].value > 0 else { return }
-    let original = node.frame
-    guard original.width > 0, original.height > 0 else { return }
-    let frame =
-      preview?.ids.contains(node.id) == true
-      ? (preview?.frame(original, parent: origin) ?? original) : original
-    let rect = CGRect(origin: .zero, size: original.size)
+    let frame = node.frame
+    guard frame.width > 0, frame.height > 0 else { return }
+    let rect = CGRect(origin: .zero, size: frame.size)
     context.saveGState()
     context.translateBy(x: frame.midX, y: frame.midY)
     context.rotate(by: node["rotation"].value * .pi / 180)
-    context.scaleBy(x: frame.width / original.width, y: frame.height / original.height)
     context.translateBy(x: -rect.midX, y: -rect.midY)
     let shadow = node["shadow"]
     let alpha = node["opacity"].value
@@ -270,9 +254,8 @@ final class ScenePainter {
         CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
       context.clip()
     }
-    let childOrigin = origin + original.origin
     if node.garment && !flat {
-      garment(studio, node, in: rect, origin: childOrigin, preview: preview).draw(in: rect)
+      garment(studio, node, in: rect).draw(in: rect)
     } else {
       if !node.garment {
         switch node.kind {
@@ -289,7 +272,7 @@ final class ScenePainter {
         }
       }
       for child in node.children {
-        layer(context, studio, child, origin: childOrigin, preview: preview, flat: flat)
+        layer(context, studio, child, flat: flat)
       }
     }
     if alpha < 1 || shadow.exists { context.endTransparencyLayer() }
@@ -299,18 +282,18 @@ final class ScenePainter {
   // The source layers never change when showing the textile preview.
   // Only this offscreen render is displaced and shaded by the fabric.
   private func garment(
-    _ studio: Studio, _ node: Payload, in rect: CGRect, origin: CGPoint, preview: DragPreview?
+    _ studio: Studio, _ node: Payload, in rect: CGRect
   ) -> UIImage {
-    if preview == nil, let image = clothing[node.id] { return image }
+    if let image = clothing[node.id] { return image }
     let hoodie = node["product"].text == "hoodie"
     let original = UIImage(named: hoodie ? "hoodie" : "tee")
     let format = UIGraphicsImageRendererFormat()
-    format.scale = min(1, (preview == nil ? 1400 : 760) / max(rect.width, rect.height))
+    format.scale = min(1, 1400 / max(rect.width, rect.height))
     format.opaque = false
     let renderer = UIGraphicsImageRenderer(size: rect.size, format: format)
     var graphic = renderer.image { ctx in
       for child in node.children {
-        layer(ctx.cgContext, studio, child, origin: origin, preview: preview, flat: true)
+        layer(ctx.cgContext, studio, child, flat: true)
       }
     }
     if let image = graphic.cgImage, let material = original?.cgImage {
@@ -345,7 +328,7 @@ final class ScenePainter {
       original?.draw(in: rect, blendMode: .screen, alpha: 0.08)
       original?.draw(in: rect, blendMode: .destinationIn, alpha: 1)
     }
-    if preview == nil { clothing[node.id] = prepared }
+    clothing[node.id] = prepared
     return prepared
   }
 }

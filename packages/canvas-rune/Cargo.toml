@@ -19,3 +19,9 @@ wasm-bindgen = "0.2"
 serde.workspace = true
 serde_json.workspace = true
 rune = { workspace = true, features = ["webgl"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+canvas-core = { path = "../canvas-core", features = ["cloud"] }
+serde.workspace = true
+serde_json.workspace = true
+rune = { workspace = true, features = ["metal-backend"] }

@@ -68,6 +68,17 @@ impl Handle {
     }
 }
 
+// Normalize Rune pointer input and UIKit's coalesced touch stream once.
+pub(crate) struct StrokeInput {
+    pub phase: Phase,
+    pub point: Point,
+    pub start: Point,
+    pub delta: Point,
+    pub clicks: u32,
+    pub mods: rune::Mods,
+    pub cancelled: bool,
+}
+
 pub enum Gesture {
     Pan(Camera),
     Move {
@@ -181,7 +192,9 @@ impl Studio {
         let b = c.rect(self.scene().bounds()?, self.stage.size());
         let p = p.at(b.center(), -self.angle());
         HANDLES.into_iter().find(|h| {
-            (h.x != 0 || b.w > 28.) && (h.y != 0 || b.h > 28.) && (h.point(b) - p).len() < 6.
+            (h.x != 0 || b.w > 28.)
+                && (h.y != 0 || b.h > 28.)
+                && (h.point(b) - p).len() < if cfg!(target_os = "ios") { 13. } else { 6. }
         })
     }
     pub fn rotation_at(&self, p: Point) -> bool {
@@ -193,7 +206,8 @@ impl Studio {
         }
         let b = self.camera(self.stage.size()).rect(b, self.stage.size());
         let p = p.at(b.center(), -self.angle());
-        (p - Point::new(b.center().x, b.y - 22.)).len() <= 7.
+        (p - Point::new(b.center().x, b.y - 22.)).len()
+            <= if cfg!(target_os = "ios") { 10. } else { 7. }
     }
     pub fn hit(&self, p: Point, deep: bool) -> Option<Id> {
         let c = self.camera(self.stage.size());
@@ -226,7 +240,7 @@ impl Studio {
         if self.space || self.tool == Tool::Hand {
             return Cursor::Grab;
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
         if self.eyedrop.is_some() {
             return Cursor::Crosshair;
         }
@@ -266,7 +280,7 @@ impl Studio {
         }
         rects
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
     pub fn add_preset(&mut self, name: &str, w: f32, h: f32) {
         let origin = if let Some(r) = self.page().content_bounds() {
             Point::new(r.right() + 80., r.y)
@@ -283,11 +297,25 @@ impl Studio {
         self.fit(false);
     }
     pub fn drag_canvas(&mut self, d: &mut Drag, tx: &mut Tx) {
+        self.stroke(
+            &StrokeInput {
+                phase: d.phase,
+                point: Point::new(d.x, d.y),
+                start: Point::new(d.start_x, d.start_y),
+                delta: Point::new(d.dx, d.dy),
+                clicks: d.clicks,
+                mods: d.press_mods(),
+                cancelled: d.cancelled(),
+            },
+            tx,
+        );
+    }
+    pub(crate) fn stroke(&mut self, d: &StrokeInput, tx: &mut Tx) {
         tx.instant();
-        let p = Point::new(d.x, d.y);
+        let p = d.point;
         if d.phase == Phase::Down {
             self.finish_field(true);
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
             {
                 self.picker = None;
             }
@@ -299,7 +327,7 @@ impl Studio {
         self.pointer = Some(p);
         let c = self.camera(self.stage.size());
         let world = c.world(p, self.stage.size());
-        let start = c.world(Point::new(d.start_x, d.start_y), self.stage.size());
+        let start = c.world(d.start, self.stage.size());
         if d.phase == Phase::Down {
             self.down(d, p, world, c, tx);
             return;
@@ -307,11 +335,11 @@ impl Studio {
         let Some(mut drag) = self.drag.take() else {
             return;
         };
-        let screen_delta = Point::new(d.dx, d.dy);
+        let screen_delta = d.delta;
         let moved = screen_delta.len() >= 2.;
         let delta = screen_delta / c.zoom;
         let mods = tx.mods();
-        if d.cancelled() {
+        if d.cancelled {
             match drag {
                 Gesture::Pan(cam) => self.camera = Some(cam),
                 Gesture::Marquee { initial, .. } => self.editor.scene.selection = initial,
@@ -328,6 +356,9 @@ impl Studio {
         let mut edit_text = None;
         match &mut drag {
             Gesture::Pan(cam) => {
+                if cfg!(target_os = "ios") && up && !moved && self.tool == Tool::Select {
+                    self.editor.scene.selection.clear();
+                }
                 self.camera = Some(Camera {
                     center: cam.center - delta,
                     ..*cam
@@ -414,7 +445,7 @@ impl Studio {
                 *rect = Rect::between(start, world);
                 let offset = self.page().position(*parent).unwrap_or_default();
                 let mut ids = initial.clone();
-                if !d.press_mods().shift {
+                if !d.mods.shift {
                     ids.clear();
                 }
                 if moved && let Some(group) = self.page().get(*parent) {
@@ -505,13 +536,13 @@ impl Studio {
             self.drag = Some(drag);
         }
     }
-    fn down(&mut self, d: &Drag, p: Point, world: Point, c: Camera, tx: &mut Tx) {
-        let mods = d.press_mods();
+    fn down(&mut self, d: &StrokeInput, p: Point, world: Point, c: Camera, tx: &mut Tx) {
+        let mods = d.mods;
         if self.space || self.tool == Tool::Hand || tx.button() == PointerButton::Middle {
             self.drag = Some(Gesture::Pan(c));
             return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
         if let Some(target) = self.eyedrop.take() {
             if let Some(id) = self.hit(p, true)
                 && let Some(fill) = self.page().get(id).and_then(|n| n.fill)
@@ -680,6 +711,10 @@ impl Studio {
                 pivot,
             });
         } else {
+            if cfg!(target_os = "ios") {
+                self.drag = Some(Gesture::Pan(c));
+                return;
+            }
             let initial = self.scene().selection.clone();
             if !mods.shift {
                 self.editor.scene.selection.clear();

@@ -44,21 +44,71 @@ struct EngineTests {
     }
   }
 
-  @Test func toolsAndUndoRedo() throws {
+  @Test func toolsAndUndoRedo() async throws {
     let s = try empty()
-    for tool in Tool.shapes + [.frame, .text, .pen, .pencil] {
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let controller = UIViewController()
+    let stage = StageView(studio: s, chrome: CanvasChrome(upper: 0, lower: 0))
+    window.rootViewController = controller
+    controller.view.addSubview(stage)
+    stage.frame = controller.view.bounds
+    window.isHidden = false
+    defer {
+      stage.detach()
+      window.isHidden = true
+    }
+    stage.sync()
+    stage.layoutIfNeeded()
+
+    func waitFor(_ condition: () -> Bool) async throws {
+      for _ in 0..<150 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      try #require(condition())
+    }
+    let a = CGPoint(x: 83, y: 180)
+    let b = CGPoint(x: 206, y: 265)
+    func draw(_ p: CGPoint, _ q: CGPoint, taps: UInt32 = 1, pencil: Bool = false) {
+      stage.stroke(.down, from: p, at: p, taps: taps, stylus: pencil)
+      stage.stroke(.move, from: p, at: q, taps: taps, stylus: pencil)
+      stage.stroke(.up, from: p, at: q, taps: taps, stylus: pencil)
+    }
+    for tool in Tool.shapes + [.frame, .pen, .pencil, .move, .text] {
       let before = s.generation
-      let a = CGPoint(x: 30, y: 40)
-      let b = CGPoint(x: 80, y: 70)
-      s.create(tool, from: a, to: b, points: [a, CGPoint(x: 60, y: 40), b])
+      s.tool = tool
+      stage.sync()
+      if tool == .pen {
+        draw(a, a)
+        draw(b, b)
+        draw(b, b, taps: 2)
+      } else {
+        draw(a, b, pencil: tool == .move)
+      }
+      try await waitFor { s.generation > before }
       #expect(s.error == nil)
       #expect(s.generation == before + 1)
+      if tool == .text { #expect(stage.editing) }
       let drawn = try #require(s.primary?.id)
       s.history()
       #expect(s.board.items[drawn] == nil)
       s.history(redo: true)
       #expect(s.board.items[drawn] != nil)
+      s.history()
+      stage.sync()
     }
+    s.tool = .rectangle
+    stage.sync()
+    stage.stroke(.down, from: a, at: a)
+    stage.stroke(.move, from: a, at: b)
+    stage.stroke(.cancel, from: a, at: b)
+    s.tool = .comment
+    stage.sync()
+    draw(a, a)
+    try await waitFor { s.sheet == .comment }
+    #expect(!s.canUndo)
   }
 
   @Test func brandChecksAreAdvisoryAndExceptionsArePerLayer() throws {

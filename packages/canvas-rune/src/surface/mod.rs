@@ -11,7 +11,7 @@ use rune::{Color, El, TextStyle, text};
 pub use viewport::surface;
 
 #[cfg_attr(
-    target_arch = "wasm32",
+    any(target_arch = "wasm32", target_os = "ios"),
     derive(serde::Deserialize, serde::Serialize),
     serde(rename_all = "snake_case")
 )]
@@ -43,7 +43,7 @@ pub fn label(s: impl Into<String>, size: f32, weight: f32, c: Color) -> El {
     text(s.into()).font(TextStyle::new(size, weight)).color(c)
 }
 #[derive(Clone, Copy)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Desktop chrome uses the full palette.
+#[cfg_attr(any(target_arch = "wasm32", target_os = "ios"), allow(dead_code))] // Desktop chrome uses the full palette.
 pub struct Theme {
     pub dark: bool,
     pub motion: bool,

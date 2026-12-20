@@ -107,12 +107,12 @@ pub fn surface(s: &Studio, bounds: Rect, t: Theme) -> El {
             {
                 s.select(id, false);
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
             s.context_menu(p.window(), tx);
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(any(target_arch = "wasm32", target_os = "ios"))]
             tx.instant();
         });
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
     {
         stage = stage.on_drop_files(Studio::drop_files);
     }
@@ -121,7 +121,7 @@ pub fn surface(s: &Studio, bounds: Rect, t: Theme) -> El {
     }
     let editing = s.field.as_ref().and_then(|e| match e.field {
         Field::Text(id) => Some(id),
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
         _ => None,
     });
     let painter = Painter {

@@ -14,7 +14,7 @@ bun run rune:build
 
 ## What is shared
 
-The desktop app and WASM compile the same viewport, camera and gesture code in `packages/canvas-rune/src/surface`. Rune binds event handlers to the concrete application state. The desktop includes that module by path so it can operate on its existing Studio. The WASM host supplies a smaller Studio with the same canvas fields. Both use the same painter, garment shader, hover and selection overlays, resize and rotation handles, pen and vector tools, guides, and inline text input.
+Desktop, iOS and web compile the same viewport, camera and gesture code in `packages/canvas-rune/src/surface`. Rune binds event handlers to the concrete application state. The desktop includes that module by path so it can operate on its existing Studio. Web and native iOS share a smaller Studio in `embedded.rs`. The iOS bridge in `embedded/ios.rs` returns a native Rune view and sends completed edits to Swift through the existing static library. Both use the same painter, garment shader, hover and selection overlays, resize and rotation handles, pen and vector tools, guides, and inline text input.
 
 React mounts the island and supplies the toolbar, side panels, comments, file import, chats and shortcuts. The web shell passes page, selection, tool, aspect lock, fit requests and display settings into Rune. A drag stays in Rust until the transaction finishes. Committed changes join the same undo history, local save and cloud notification path as inspector edits. The shell ignores replies for superseded documents. Incoming document changes cancel in-progress drag previews.
 

@@ -73,3 +73,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(target_os = "ios")]
+pub use canvas_rune::ios;

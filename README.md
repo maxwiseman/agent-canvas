@@ -44,7 +44,7 @@ The browser and desktop share the [Rune canvas editor](RUNE-WEB.md). The browser
 
 ## iPhone, iPad and iPhone Duo
 
-The native app uses SwiftUI for controls, UIKit for direct canvas input and the shared Rust engine for documents and edits. It targets iOS 26 and later. Use Xcode 27.3 with the Metal compiler for the Duo APIs and the shared portrait shader.
+The native app embeds the shared Rune editor in a Metal-backed UIKit view. SwiftUI owns the controls, project library, chat and adaptive layout. UIKit anchors pinch zoom to the viewport and forwards coalesced Pencil samples to the same Rust gesture code as desktop and web. The offscreen Swift painter supplies raster exports and thumbnails. It targets iOS 26 and later. Use Xcode 27.3 with the Metal compiler for the Duo APIs and the shared portrait shader.
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim

@@ -245,12 +245,15 @@ fn preview(art: El, product: Product, color: u32, folds: bool) -> El {
     art.shader(shader)
 }
 
-#[cfg(target_arch = "wasm32")]
-mod web;
+#[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+mod embedded;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", target_os = "ios"))]
 mod surface;
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", target_os = "ios"))]
 use crate as paint;
-#[cfg(target_arch = "wasm32")]
-use web::{fields, state};
+#[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+use embedded::{fields, state};
+
+#[cfg(target_os = "ios")]
+pub use embedded::ios;

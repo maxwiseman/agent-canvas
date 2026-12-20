@@ -5,12 +5,17 @@ use crate::surface::{
 };
 use canvas_core::{Editor, Vertex};
 use fields::{Editing, Field};
-use rune::{App, AppHandle, AppSpec, Cx, IslandHandle, Key, KeyEvent, TextEdit, Tx};
+#[cfg(target_arch = "wasm32")]
+use rune::IslandHandle;
+use rune::{App, AppHandle, AppSpec, Cx, Key, KeyEvent, TextEdit, Tx};
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeSet,
 };
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
+#[cfg(target_os = "ios")]
+pub mod ios;
 
 pub(crate) mod state {
     pub(crate) use super::Studio;
@@ -28,6 +33,7 @@ pub(crate) mod fields {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(inline_js = "
 export function publish(json) {
     const target = document.getElementById('rune-art');
@@ -88,6 +94,7 @@ pub(crate) struct Studio {
     pub constrain: bool,
     pub collapsed: BTreeSet<Id>,
     pub error: Option<String>,
+    #[cfg(target_arch = "wasm32")]
     reference: Option<Id>,
     comment: Cell<Option<Point>>,
     dark: bool,
@@ -95,6 +102,8 @@ pub(crate) struct Studio {
     generation: u32,
     fit_token: Option<u32>,
     blocked: bool,
+    #[cfg(target_os = "ios")]
+    sink: Option<ios::Sink>,
 }
 impl Default for Studio {
     fn default() -> Self {
@@ -121,6 +130,7 @@ impl Default for Studio {
             constrain: false,
             collapsed: BTreeSet::new(),
             error: None,
+            #[cfg(target_arch = "wasm32")]
             reference: None,
             comment: Cell::new(None),
             dark: true,
@@ -128,6 +138,8 @@ impl Default for Studio {
             generation: 0,
             fit_token: None,
             blocked: false,
+            #[cfg(target_os = "ios")]
+            sink: None,
         }
     }
 }
@@ -269,12 +281,18 @@ impl Studio {
             "error": self.error
         });
         *sent = Some(now);
+        #[cfg(target_arch = "wasm32")]
         publish(&event.to_string());
+        #[cfg(target_os = "ios")]
+        if let Some(sink) = self.sink {
+            sink.send(&event.to_string());
+        }
     }
 }
 
 fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
     let (w, h) = cx.window_size();
+    #[cfg(target_arch = "wasm32")]
     if let Some(id) = s.reference {
         return reference(s, id, w, h);
     }
@@ -282,6 +300,7 @@ fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
     surface::surface(s, Rect::new(0., 0., w, h), Theme::new(s.dark))
 }
 
+#[cfg(target_arch = "wasm32")]
 fn reference(state: &Studio, id: Id, w: f32, h: f32) -> El {
     let mut root = el().size(w, h).clip_rounded(0.);
     let Some(target) = state.scene().doc.get(id) else {
@@ -325,43 +344,49 @@ fn reference(state: &Studio, id: Id, w: f32, h: f32) -> El {
     root
 }
 
-#[wasm_bindgen]
+fn application(passive: bool) -> App<Studio> {
+    let spec = AppSpec::new("Design canvas", (800., 600.), Studio::default, view);
+    App::new(spec)
+        .transparent(true)
+        .preserve_host_focus(passive)
+        .on_key_capture(|s, e: &KeyEvent, tx| {
+            if s.field.is_some()
+                && (e.key == Key::Escape || (e.key == Key::Enter && (e.mods.cmd || e.mods.ctrl)))
+            {
+                s.command(
+                    if e.key == Key::Escape {
+                        "escape"
+                    } else {
+                        "blur"
+                    },
+                    tx,
+                );
+                return true;
+            }
+            false
+        })
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub struct Board {
     handle: AppHandle<Studio>,
+    #[cfg(target_arch = "wasm32")]
     island: IslandHandle,
 }
 
+#[cfg(target_arch = "wasm32")]
 impl Drop for Board {
     fn drop(&mut self) {
         self.island.unmount();
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Board {
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(constructor)]
     pub fn new(canvas: &str) -> Result<Board, String> {
-        let spec = AppSpec::new("Design canvas", (800., 600.), Studio::default, view);
-        let app = App::new(spec)
-            .transparent(true)
-            .preserve_host_focus(canvas != "rune-art")
-            .on_key_capture(|s, e: &KeyEvent, tx| {
-                if s.field.is_some()
-                    && (e.key == Key::Escape
-                        || (e.key == Key::Enter && (e.mods.cmd || e.mods.ctrl)))
-                {
-                    s.command(
-                        if e.key == Key::Escape {
-                            "escape"
-                        } else {
-                            "blur"
-                        },
-                        tx,
-                    );
-                    return true;
-                }
-                false
-            });
+        let app = application(canvas != "rune-art");
         let (handle, island) = rune::web::mount_island(canvas, app)?;
         Ok(Board { handle, island })
     }
@@ -424,6 +449,7 @@ impl Board {
         });
         Ok(())
     }
+    #[cfg(target_arch = "wasm32")]
     pub fn command(&self, key: String, value: f32) {
         self.handle.update(move |s, tx| {
             if key == "zoom" && value.is_finite() && value > 0. {
@@ -434,6 +460,7 @@ impl Board {
             }
         });
     }
+    #[cfg(target_arch = "wasm32")]
     pub fn fabric(&self, hoodie: bool, w: u32, h: u32, data: Vec<u8>) -> Result<(), String> {
         let pixels = rgba(w, h, data)?;
         let _ = fabric(hoodie).set(pixels);
@@ -448,6 +475,7 @@ impl Board {
         });
         Ok(())
     }
+    #[cfg(target_arch = "wasm32")]
     pub fn reference(&self, id: f64, flat: bool) {
         self.handle.update(move |s, tx| {
             s.reference = Some(id as Id);

@@ -10,3 +10,6 @@ crate-type = ["staticlib"]
 [dependencies]
 canvas-cloud = { path = "../canvas-cloud" }
 serde_json.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+canvas-rune = { path = "../canvas-rune" }

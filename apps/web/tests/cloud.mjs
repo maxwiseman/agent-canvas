@@ -7,6 +7,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { parseEnv } from "node:util";
+import { engine } from "@agent-canvas/runner/canvas";
+import sharp from "sharp";
 import { closeSockets, roomScenario, watchRun } from "./room.mjs";
 
 const testRoom = process.argv.includes("--socket");
@@ -232,6 +234,8 @@ async function test() {
 	).json();
 	assert.equal(list.projects.length, 0);
 	console.log("PASS owner isolation, origin checks, idempotent create");
+	await libraryTest(path, token, b.token);
+	if (process.argv.includes("--brand")) await brandTest(token);
 	stage = "invalid and concurrent saves";
 	await expect(
 		request(path, "PUT", save(1, "Broken", { ...document, pages: [] }), token),
@@ -485,4 +489,149 @@ try {
 		}
 	}
 	if (accounts.length) console.log("Test accounts processed", accounts.length);
+}
+async function libraryTest(path, token, other) {
+	stage = "library isolation";
+	const shot = `${path}/preview`;
+	await expect(request(shot, "GET", undefined, other), 404);
+	await expect(request(shot), 401);
+	const jpeg = await expect(request(shot, "GET", undefined, token), 200);
+	assert.equal(jpeg.headers.get("content-type"), "image/jpeg");
+	assert.equal(
+		(await sharp(Buffer.from(await jpeg.arrayBuffer())).metadata()).format,
+		"jpeg",
+	);
+	const headers = { "If-None-Match": jpeg.headers.get("etag") };
+	await expect(request(shot, "GET", undefined, token, headers), 304);
+	await expect(request(shot, "GET", undefined, other, headers), 404);
+	const list = async () =>
+		(
+			await (
+				await expect(request("/api/projects", "GET", undefined, token), 200)
+			).json()
+		).projects;
+	assert.equal((await list())[0].openedAt, null);
+	const edit = {
+		name: "Copy",
+		mutationId: randomUUID(),
+		baseRevision: 1,
+		action: "duplicate",
+		target: randomUUID(),
+	};
+	for (const action of ["open", "rename", "duplicate"]) {
+		const data = { ...edit, action };
+		if (action === "rename") delete data.target;
+		await expect(
+			request(path, "POST", action === "open" ? { action } : data, other),
+			404,
+		);
+	}
+	stage = "library management";
+	await expect(request(path, "POST", edit, token), 200);
+	const copy = `/api/projects/${edit.target}`;
+	const opened = await (
+		await expect(request(path, "POST", { action: "open" }, token), 200)
+	).json();
+	assert.equal(opened.revision, 1);
+	const rename = {
+		action: "rename",
+		name: "Second project",
+		baseRevision: 1,
+		mutationId: randomUUID(),
+	};
+	await expect(request(copy, "POST", rename, token), 200);
+	const cards = await list();
+	assert.equal(cards.length, 2);
+	assert.ok(cards[0].openedAt);
+	assert.equal(cards[1].name, rename.name);
+	const saved = await (
+		await expect(request(copy, "GET", undefined, token), 200)
+	).json();
+	assert.equal(saved.document.name, rename.name);
+	assert.equal(saved.revision, 2);
+	await expect(
+		request(copy, "POST", { ...rename, mutationId: randomUUID() }, token),
+		409,
+	);
+	await expect(request(copy, "DELETE", { baseRevision: 2 }, other), 404);
+	await expect(request(copy, "DELETE", { baseRevision: 1 }, token), 409);
+	await expect(request(copy, "DELETE", { baseRevision: 2 }, token), 200);
+	await expect(request(copy, "GET", undefined, token), 404);
+	assert.equal((await list()).length, 1);
+	console.log(
+		"PASS private thumbnails and Recents, duplicate, rename, conditional delete",
+	);
+}
+
+async function brandTest(token) {
+	stage = "brand import";
+	const image = await sharp(
+		Buffer.from(
+			'<svg xmlns="http://www.w3.org/2000/svg" width="500" height="280"><rect width="500" height="280" fill="#4800d5"/><circle cx="250" cy="140" r="97" fill="#ffcf11"/></svg>',
+		),
+	)
+		.png()
+		.toBuffer();
+	const bytes = image.toString("base64");
+	const hash = createHash("sha256").update(bytes).digest("hex");
+	const upload = await request(`/api/assets/${hash}`, "PUT", bytes, token);
+	assert.ok(upload.ok, "upload image");
+	const canvas = engine(readFileSync("public/canvas.wasm"));
+	const doc = canvas(null, {
+		type: "brand",
+		name: "Onda",
+		brief:
+			"Describe the shape and its colors for a new designer. Write in English.",
+		assets: [
+			{
+				name: "Mark",
+				width: 500,
+				height: 280,
+				logo: true,
+				data_uri: `data:image/png;base64,~${hash}`,
+			},
+		],
+	}).document;
+	const project = `/api/projects/${randomUUID()}`;
+	await expect(
+		request(
+			project,
+			"PUT",
+			{ baseRevision: 0, mutationId: randomUUID(), document: doc },
+			token,
+		),
+		200,
+	);
+	const start = { agentId: doc.agents[0].id, note: 0, baseRevision: 1 };
+	const path = `${project}/runs`;
+	let run = await (
+		await expect(request(path, "POST", start, token), 202)
+	).json();
+	const until = Date.now() + 240000;
+	while (run.status === "running" && Date.now() < until) {
+		await new Promise((resolve) => setTimeout(resolve, 1400));
+		run = await (
+			await expect(
+				request(`${path}?id=${run.id}`, "GET", undefined, token),
+				200,
+			)
+		).json();
+	}
+	assert.equal(run.status, "complete");
+	const result = await (
+		await expect(request(project, "GET", undefined, token), 200)
+	).json();
+	const guide = result.document.design_md;
+	assert.ok(guide.length > 150);
+	assert.ok(/yellow|gold|amber/i.test(guide), "Saw foreground color");
+	assert.ok(/violet|purple|indigo/i.test(guide), "Saw background color");
+	assert.ok(/circle|disc|disk|orb|round/i.test(guide), "Saw mark shape");
+	assert.ok(result.document.swatches.length > 0);
+	console.log(
+		"PASS guide describes the uploaded mark's shape and colors",
+		guide.length,
+		"characters,",
+		result.document.swatches.length,
+		"swatches",
+	);
 }

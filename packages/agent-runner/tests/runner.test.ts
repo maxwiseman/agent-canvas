@@ -344,3 +344,55 @@ test("an invalid preview or vector edit gives actionable feedback without mutati
 	expect(JSON.stringify(read.history)).toContain("Unknown layer ID");
 	expect(JSON.stringify(read.history)).toContain("Unknown contour");
 });
+test("brand onboarding sends every asset, records the guide and keeps logo variants reusable", async () => {
+	const asset = {
+		name: "Mark",
+		width: 360,
+		height: 144,
+		logo: true,
+		data_uri: `data:image/png;base64,~${"a".repeat(64)}`,
+	};
+	const doc = canvas(null, {
+		type: "brand",
+		assets: [asset, { ...asset, name: "Reference", logo: false }],
+		name: "Redwood",
+		brief: "Prefer generous margins.",
+	}).document;
+	const agent = doc.agents[0];
+	expect(agent.model.model).toBe("openai/gpt-6.3-astra");
+	const start = startRun(doc, agent.id, 0, false);
+	const guide = "## Palette\nRedwood red is the primary accent.";
+	const images = [];
+	const result = await step(
+		start,
+		[
+			call("write_guide", {
+				guide,
+				colors: [{ name: "Redwood", hex: "#AE2922" }],
+			}),
+		],
+		undefined,
+		async (_, view) => {
+			images.push(view.id);
+			return { mediaType: "image/png", data: "AAAA" };
+		},
+		(request) => {
+			expect(request.toolChoice.type).toBe("required");
+			expect(request.tools.map((t) => t.name)).toEqual(["write_guide"]);
+			expect(JSON.stringify(request.prompt)).toContain(
+				"Prefer generous margins.",
+			);
+		},
+	);
+	expect(images).toEqual(doc.pages[0].children.map((c) => c.id));
+	expect(result.done).toBe(true);
+	expect(result.draft.design_md).toBe(guide);
+	expect(result.draft.swatches[0].rgb).toBe(0xae2922);
+	expect(result.draft.logos[0].variants[0].source).toBe(images[0]);
+	await expect(
+		step(start, message("Done"), undefined, async () => {
+			throw new Error("Missing");
+		}),
+	).rejects.toThrow("brand reference");
+	expect(doc.design_md).toBe("");
+});

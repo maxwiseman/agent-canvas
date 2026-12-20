@@ -29,6 +29,8 @@ export const projects = pgTable(
 		revision: integer("revision").default(1).notNull(),
 		mutationId: uuid("mutation_id").notNull(),
 		createdAt: created(),
+		// Opened by an editor. A sync, thumbnail read or agent edit must not reorder Recents.
+		openedAt: timestamp("opened_at", { withTimezone: true }),
 		updatedAt: timestamp("updated_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),

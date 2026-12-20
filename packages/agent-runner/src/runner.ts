@@ -7,7 +7,7 @@ import {
 } from "ai";
 import { type Canvas, CanvasError, type Engine } from "./canvas";
 import { getNote, guide, prompt } from "./context";
-import { instructions } from "./instructions";
+import { instructions, onboardingInstructions } from "./instructions";
 import { defaultModel, prices as hosted } from "./models";
 import { designTools, type Submission } from "./tools";
 import {
@@ -145,14 +145,20 @@ export async function advance(
 	const submission: Submission = {};
 	if (!run.history.length)
 		run.history = [{ role: "user", content: prompt(run) }];
-	const tools = designTools(run, canvas, submission);
+	const allTools = designTools(run, canvas, submission);
+	const onboarding = importingBrand(run);
+	const tools =
+		onboarding && allTools.write_guide
+			? { write_guide: allTools.write_guide }
+			: allTools;
 	const messagesForStep = await modelInput(run, render);
 	delete run.views;
 	let failed = false;
 	const agent = new ToolLoopAgent({
 		model: model ?? run.model,
-		instructions: `${instructions}\n\n${guide(run.draft)}`,
+		instructions: `${instructions}\n\n${guide(run.draft)}${onboarding ? `\n\n${onboardingInstructions}` : ""}`,
 		tools,
+		...(onboarding ? { toolChoice: "required" as const } : {}),
 		toolCallConcurrency: 1,
 		stopWhen: isStepCount(1),
 		maxRetries: 0,
@@ -211,7 +217,7 @@ export async function advance(
 	run.phaseStep++;
 	run.inputTokens += usage.inputTokens ?? 0;
 	run.outputTokens += usage.outputTokens ?? 0;
-	if (importingBrand(run) && submission.guide) {
+	if (onboarding && submission.guide) {
 		finish(
 			run,
 			"I created the **design guide** from the imported brand assets. You can review and edit it in the project’s design guide.",

@@ -4,6 +4,7 @@
 //! belong to the client. Every child uses its parent's top-left as its origin.
 #![forbid(unsafe_code)]
 mod agent;
+pub mod brand;
 mod document;
 mod logo;
 mod logo_lint;

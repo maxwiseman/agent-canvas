@@ -22,10 +22,14 @@ const owned = (ownerId: string, id: string) =>
 
 export async function listProjects(user: string) {
 	return db
-		.select(metadata)
+		.select({ ...metadata, openedAt: projects.openedAt })
 		.from(projects)
 		.where(eq(projects.ownerId, user))
-		.orderBy(desc(projects.updatedAt), desc(projects.id));
+		.orderBy(
+			sql`${projects.openedAt} desc nulls last`,
+			desc(projects.updatedAt),
+			desc(projects.id),
+		);
 }
 
 export async function getProject(user: string, id: string) {
@@ -288,4 +292,52 @@ export async function saveProject(
 		409,
 		"The canvas changed too quickly. Refresh and retry.",
 	);
+}
+// Opening is metadata only. A preview, background pull or socket reconnect
+// must neither promote a project nor advance its document revision.
+export async function markOpened(user: string, id: string) {
+	const [project] = await db
+		.update(projects)
+		.set({ openedAt: sql`now()` })
+		.where(owned(user, id))
+		.returning({ ...metadata, openedAt: projects.openedAt });
+	if (!project) throw new HttpError(404, "Project not found.");
+	return project;
+}
+
+type LibraryEdit = {
+	baseRevision: number;
+	mutationId: string;
+	name: string;
+} & ({ action: "rename" } | { action: "duplicate"; target: string });
+
+export async function editProject(user: string, id: string, edit: LibraryEdit) {
+	const source = await getProject(user, id);
+	if (source.revision !== edit.baseRevision)
+		throw new HttpError(409, "This project changed. Refresh and try again.");
+	const copy = edit.action === "duplicate";
+	return saveProject(user, {
+		id: copy ? edit.target : id,
+		mutationId: edit.mutationId,
+		baseRevision: copy ? 0 : source.revision,
+		document: { ...source.document, name: edit.name },
+	});
+}
+
+export async function deleteProject(
+	user: string,
+	id: string,
+	revision: number,
+) {
+	// Only the observed version may be deleted. History and runs cascade.
+	// Content-addressed chunks may still belong to another project.
+	const [deleted] = await db
+		.delete(projects)
+		.where(and(owned(user, id), eq(projects.revision, revision)))
+		.returning({ id: projects.id });
+	if (!deleted) {
+		await projectInfo(user, id);
+		throw new HttpError(409, "This project changed. Check it before deleting.");
+	}
+	return deleted;
 }

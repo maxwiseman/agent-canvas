@@ -23,6 +23,12 @@ struct Request {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     Models,
+    Brand {
+        name: String,
+        assets: Vec<canvas_core::brand::Asset>,
+        #[serde(default)]
+        brief: String,
+    },
     Markdown {
         text: String,
     },
@@ -113,6 +119,8 @@ enum Action {
     },
     Guide {
         guide: String,
+        #[serde(default)]
+        colors: Vec<canvas_core::brand::Color>,
     },
     SwitchLogo {
         id: Id,
@@ -358,6 +366,14 @@ fn assess(doc: &Document, root: Option<Id>) -> Result<Value, String> {
 pub fn execute(input: &[u8]) -> Result<Value, String> {
     let Request { document, action } =
         serde_json::from_slice(input).map_err(|e| format!("Invalid canvas input. {e}"))?;
+    if let Action::Brand {
+        name,
+        assets,
+        brief,
+    } = action
+    {
+        return Ok(json!({"document":canvas_core::brand::project(&name,assets,&brief)?}));
+    }
     if let Action::Markdown { text } = action {
         return Ok(json!({"blocks": canvas_core::markdown::parse(&text)}));
     }
@@ -377,7 +393,9 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
     doc.validate()?;
     let mut result = json!({});
     match action {
-        Action::New { .. } | Action::Models | Action::Markdown { .. } => unreachable!(),
+        Action::New { .. } | Action::Models | Action::Brand { .. } | Action::Markdown { .. } => {
+            unreachable!()
+        }
         Action::Studio {
             page,
             selection,
@@ -473,7 +491,8 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
             doc.restore_check(rule, layer);
             result = json!({"restored":true});
         }
-        Action::Guide { guide } => {
+        Action::Guide { guide, colors } => {
+            canvas_core::brand::add_colors(&mut doc, colors)?;
             doc.design_md = guide;
             result = json!({"updated":true});
         }

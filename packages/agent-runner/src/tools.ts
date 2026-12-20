@@ -30,7 +30,7 @@ const descriptions = {
 	restore_check:
 		"Restore the check for this layer, keeping other exceptions in place.",
 	write_guide:
-		"Write the full updated project DESIGN.md. Use for brand guidance, including qualitative preferences that cannot be measured.",
+		"Write the full project DESIGN.md. Use for visual and qualitative preferences. Optionally add new named color swatches using #RRGGBB. Existing names and colors are preserved.",
 	check_design:
 		"Run the same enabled project rules as the desktop inspector. Optionally scope checks to a single product or layer ID.",
 };
@@ -205,7 +205,18 @@ export function designTools(
 		),
 		write_guide: define(
 			"write_guide",
-			z.object({ guide: z.string().trim().min(1).max(32000) }),
+			z.object({
+				guide: z.string().trim().min(1).max(32000),
+				colors: z
+					.array(
+						z.object({
+							name: z.string().trim().min(1).max(64),
+							hex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+						}),
+					)
+					.max(12)
+					.optional(),
+			}),
 			(input) => {
 				const result = apply({ type: "guide", ...input });
 				submission.guide = true;

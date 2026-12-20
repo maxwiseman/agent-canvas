@@ -77,6 +77,20 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
         .w(width)
         .gap(GAP)
         .absolute(((size.x - width) * 0.5).round(), size.y - height - 20.);
+    let tool_button = |key: String, title: &'static str, glyph: &'static Icon, selected: bool| {
+        el().size(side, side)
+            .key(key)
+            .role("button")
+            .label(title)
+            .help(title)
+            .focusable(true)
+            .center()
+            .child(
+                icon(glyph, 20.)
+                    .color(if selected { Color::WHITE } else { t.text })
+                    .a11y_hidden(),
+            )
+    };
     for (tool, options) in buttons {
         let (title, glyph) = tool.info();
         let selected = if s.space {
@@ -89,7 +103,18 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
                 .child(el().size(DIVIDER, 22.).center().child(t.divider()))
                 .child(
                     shape
-                        .square(t.button("tool-image", "Place image   ⇧⌘K", &i::IMAGE_PLUS), side)
+                        .square(
+                            tool_button(
+                                "tool-image".into(),
+                                "Place image   ⇧⌘K",
+                                &i::IMAGE_PLUS,
+                                false,
+                            ),
+                            side,
+                        )
+                        .focus_ring(2., 0., t.accent)
+                        .hover(t.hover)
+                        .press(t.down)
                         .on_press(Studio::place_images),
                 );
         }
@@ -109,19 +134,12 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
             .hover(t.hover)
             .press(t.down)
             .child(
-                el().size(side, side)
-                    .key(format!("tool-{tool:?}"))
-                    .role("button")
-                    .label(title)
-                    .help(title)
-                    .focusable(true)
+                tool_button(format!("tool-{tool:?}"), title, glyph, selected)
                     .checked(selected)
-                    .center()
                     .on_press(move |s: &mut Studio, tx: &mut Tx| {
                         s.choose(tool);
                         tx.instant();
-                    })
-                    .child(icon(glyph, 20.).color(if selected { Color::WHITE } else { t.text })),
+                    }),
             );
         if options.is_empty() {
             bar = bar.child(control);

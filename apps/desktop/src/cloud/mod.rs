@@ -2,6 +2,7 @@
 //! per open document. A late response never overwrites a different document.
 mod chatgpt;
 mod live;
+pub use live::Progress;
 mod local;
 mod model;
 mod network;
@@ -153,6 +154,20 @@ impl Default for Cloud {
 impl Cloud {
     pub fn unsynced(&self, revision: u64) -> bool {
         self.link.as_ref().is_some_and(|link| link.dirty(revision))
+    }
+    pub fn latest_agent(&self, doc: &Document) -> Option<Id> {
+        // A slow run can finish after a newer prompt. Prefer the most recent
+        // starting revision, keeping the server's newest-first order on ties.
+        self.runs
+            .iter()
+            .rev()
+            .filter_map(|run| {
+                let (id, index) = run.key()?;
+                doc.agent(id)?.notes.get(index)?;
+                Some((run.base_revision, id))
+            })
+            .max_by_key(|&(revision, _)| revision)
+            .map(|(_, id)| id)
     }
     pub fn connected(&self) -> bool {
         self.session.is_some() && self.link.is_some()
@@ -825,6 +840,11 @@ impl Studio {
         Ok(())
     }
     pub fn send_note(&mut self, agent: Id, index: usize) {
+        self.recent_agent = Some(agent);
+        self.queue_note(agent, index);
+    }
+    // Background resumption must not change the user's next comment recipient.
+    fn queue_note(&mut self, agent: Id, index: usize) {
         if self.cloud.queued(agent, index) {
             return;
         }
@@ -870,7 +890,7 @@ impl Studio {
                             .is_some_and(|a| a.identity == auth.identity)
                         && !s.cloud.queued(agent, index)
                     {
-                        s.send_note(agent, index);
+                        s.queue_note(agent, index);
                     }
                 });
             }

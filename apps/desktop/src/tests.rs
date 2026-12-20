@@ -317,8 +317,8 @@ fn nested_icon_highlights_are_square_concentric_and_evenly_inset() {
         let row = format!("logo-{source}");
         check_inset(&rt, &row, &format!("logo-preview-{source}"), true);
         check_inset(&rt, &row, &plus, false);
-        check_inset(&rt, "tools", "tool-Select", true);
-        check_inset(&rt, "tools", "tool-Comment", false);
+        check_inset(&rt, "tools", "control-Select", true);
+        check_inset(&rt, "tools", "control-Comment", false);
         check_inset(&rt, "zoom", "zoom-out", true);
         check_inset(&rt, "zoom", "zoom-in", false);
         for tool in ["Frame", "Rectangle", "Pen"] {
@@ -330,11 +330,12 @@ fn nested_icon_highlights_are_square_concentric_and_evenly_inset() {
                     .unwrap()
                     .rect
             };
-            let [x, y, w, h] = rect(&format!("more-{tool}"));
-            let [a, b, u, v] = rect(&format!("highlight-more-{tool}"));
-            assert_eq!(u, v);
-            assert_eq!((x + w / 2., y + h / 2.), (a + u / 2., b + v / 2.));
-            assert!(h > v, "Keep the tall hit target around the menu icon");
+            let [x, y, w, h] = rect(&format!("tool-{tool}"));
+            let [a, b, u, v] = rect(&format!("more-{tool}"));
+            let group = rect(&format!("control-{tool}"));
+            assert_eq!((a, b, v), (x + w, y, h));
+            assert_eq!(group, [x, y, w + u, h]);
+            assert!(u > 0. && u < w);
         }
         click(&mut rt, "add-agent");
         let id = rt.state.active.unwrap();
@@ -446,5 +447,152 @@ fn product_rows_balance_icon_and_dimension_margins() {
             assert!((ty + th / 2. - y - h / 2.).abs() <= 1.);
             assert!(tx > ix + iw);
         }
+    }
+}
+fn bounds(rt: &Runtime<Studio>, key: &str) -> [f32; 4] {
+    rt.elements()
+        .iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("Missing {key}"))
+        .rect
+}
+
+fn drop_pin(rt: &mut Runtime<Studio>) {
+    click(rt, "tool-Comment");
+    let p = screen(&rt.state, Point::new(207., 460.));
+    rt.pointer_down(p.x, p.y);
+    rt.pointer_up(p.x, p.y);
+    frame(rt);
+}
+
+#[test]
+fn comment_padding_and_recent_recipient_survive_tab_changes() {
+    let mut rt = app(Studio::default());
+    assert_eq!(rt.state.comment_recipient(), None);
+    click(&mut rt, "add-agent");
+    let first = rt.state.active.unwrap();
+    click(&mut rt, "pin-agent");
+    click(&mut rt, "add-agent");
+    let second = rt.state.active.unwrap();
+    click(&mut rt, "canvas-tab");
+    assert_eq!(rt.state.pinned, Some(first));
+    drop_pin(&mut rt);
+    assert_eq!(rt.state.comment.as_ref().unwrap().agent, Some(second));
+    let [x, y, w, h] = bounds(&rt, "comment-box");
+    let [a, _, width, _] = bounds(&rt, "comment-text");
+    let [_, b, _, _] = bounds(&rt, "comment-agent");
+    let [u, v, sw, sh] = bounds(&rt, "post-comment");
+    for inset in [
+        a - x,
+        x + w - a - width,
+        b - y,
+        x + w - u - sw,
+        y + h - v - sh,
+    ] {
+        assert!((inset - 12.).abs() < 0.01, "unexpected inset {inset}");
+    }
+    type_key(&mut rt, Key::Text("Review this mark".into()));
+    click(&mut rt, "post-comment");
+    let (owner, _, thread) = rt.state.doc().comments().next().unwrap();
+    assert_eq!(owner.id, second);
+    let pin = thread.id;
+    click(&mut rt, &format!("agent-tab-{first}"));
+    click(&mut rt, &format!("close-tab-{first}"));
+    click(&mut rt, "canvas-tab");
+    // An automatically activated adjacent tab counts as the active agent.
+    click(&mut rt, &format!("close-tab-{second}"));
+    assert_eq!(rt.state.comment_recipient(), Some(second));
+    rt.update(|s, tx| s.open_bot(first, tx));
+    frame(&mut rt);
+    click(&mut rt, "canvas-tab");
+    assert_eq!(rt.state.comment_recipient(), Some(first));
+    click(&mut rt, &format!("pin-{pin}"));
+    assert_eq!(rt.state.comment.as_ref().unwrap().agent, Some(second));
+    click(&mut rt, "close-comment");
+    drop_pin(&mut rt);
+    assert_eq!(rt.state.comment.as_ref().unwrap().agent, Some(second));
+}
+
+#[test]
+fn conversation_keeps_user_bubbles_and_plain_answers_separate() {
+    for pip in [false, true] {
+        let mut s = Studio::default();
+        demo_messages(&mut s, pip);
+        s.editor.scene.doc.agents.last_mut().unwrap().notes[0].text =
+            "Wrap this feedback across multiple lines. ".repeat(5);
+        let rt = app(s);
+        for i in [0, 1] {
+            let [x, y, w, h] = bounds(&rt, &format!("note-{i}"));
+            let [a, b, bw, bh] = bounds(&rt, &format!("user-{i}"));
+            let [_, cy, _, ch] = bounds(&rt, &format!("message-actions-{i}"));
+            let [u, v, rw, rh] = bounds(&rt, &format!("answer-{i}"));
+            assert!(
+                (a + bw - x - w).abs() < 1. && bw <= w * 0.87,
+                "bubble bounds: {a} {bw} in {x} {w}"
+            );
+            assert!(b >= y && b + bh <= cy && cy + ch < v);
+            assert!((u - x).abs() < 1. && (rw - w).abs() < 1. && v + rh <= y + h + 1.);
+            if i == 0 {
+                assert!(bh > 42.);
+            } else {
+                assert!(bw < w * 0.7);
+            }
+        }
+    }
+}
+#[test]
+fn tab_strip_uses_one_height_and_corner_radius() {
+    for (size, scale) in [((852., 540.), 1.), ((1360., 860.), 2.)] {
+        let mut rt = Runtime::new(Studio::default(), view, size, Env::new(true, scale));
+        frame(&mut rt);
+        let check = |rt: &Runtime<Studio>, other: Option<&str>| {
+            let nodes = rt.elements();
+            let get = |key: &str| {
+                nodes
+                    .iter()
+                    .find(|e| e.key.as_deref() == Some(key))
+                    .unwrap()
+            };
+            let tab = get("canvas-tab");
+            for key in ["add-agent"].into_iter().chain(other) {
+                let button = get(key);
+                let [_, y, w, h] = button.rect;
+                assert_eq!(
+                    (y, h, button.radius),
+                    (tab.rect[1], tab.rect[3], tab.radius),
+                    "{key}"
+                );
+                if !key.starts_with("agent-tab-") {
+                    assert_eq!(w, h);
+                }
+            }
+        };
+        check(&rt, None);
+        click(&mut rt, "add-agent");
+        let id = rt.state.active.unwrap();
+        check(&rt, Some(&format!("agent-tab-{id}")));
+        click(&mut rt, &format!("close-tab-{id}"));
+        check(&rt, Some("agent-menu"));
+        rt.update(|s, tx| {
+            s.editor.scene.doc.name =
+                "A very long project name for the festival and all its designs".into();
+            for _ in 0..12 {
+                s.new_bot(tx);
+            }
+            s.set_tab(None, tx);
+        });
+        frame(&mut rt);
+        check(&rt, Some("agent-menu"));
+        let [plus_x, _, plus_w, _] = bounds(&rt, "add-agent");
+        let [name_x, _, name_w, _] = bounds(&rt, "file-menu");
+        let [sync_x, _, _, _] = bounds(&rt, "cloud");
+        let [export_x, _, export_w, _] = bounds(&rt, "export");
+        assert!(plus_x + plus_w < name_x && name_x + name_w < sync_x);
+        assert!(
+            export_x + export_w <= size.0 - 12.,
+            "clipped title bar at {}: {}",
+            size.0,
+            export_x + export_w
+        );
     }
 }

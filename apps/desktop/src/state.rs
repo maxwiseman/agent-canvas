@@ -47,7 +47,7 @@ pub struct Studio {
     pub images: Images,
     pub tool: Tool,
     pub comment: Option<crate::comments::Composer>,
-    pub comment_agent: Option<Id>,
+    pub recent_agent: Option<Id>,
     pub hide_comments: bool,
     pub collapsed: BTreeSet<Id>,
     pub layers: bool,
@@ -123,7 +123,7 @@ impl Studio {
             images: Images::new(),
             tool: Tool::Select,
             comment: None,
-            comment_agent: None,
+            recent_agent: None,
             hide_comments: false,
             collapsed,
             layers: true,
@@ -210,6 +210,12 @@ impl Studio {
         }
         if self.pinned.is_some_and(|id| self.doc().agent(id).is_none()) {
             self.pinned = None;
+        }
+        if self
+            .recent_agent
+            .is_some_and(|id| self.doc().agent(id).is_none())
+        {
+            self.recent_agent = None;
         }
         if self.nodes.is_some_and(|id| {
             self.scene().selection != [id]
@@ -314,7 +320,7 @@ impl Studio {
         self.hover = None;
         self.active = id;
         if id.is_some() {
-            self.comment_agent = id;
+            self.recent_agent = id;
         }
         if self.pinned == id && id.is_some() {
             self.pinned = None;

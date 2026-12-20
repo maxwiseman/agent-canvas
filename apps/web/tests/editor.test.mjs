@@ -257,3 +257,52 @@ test("Human replies reopen an agent's resolved pin with distinct attribution", (
 	expect(updated.resolved).toBe(false);
 	expect(updated.replies.map((r) => r.from_agent)).toEqual([true, false]);
 });
+test("comment targeting follows the last agent, including a closed tab or pinned conversation", () => {
+	const e = client();
+	const first = e.doc.agents[0].id;
+	const second = e.newAgent(false);
+	expect(second).toBeDefined();
+	e.openAgent(first, true);
+	e.openAgent();
+	expect(e.commentRecipient).toBe(first);
+	e.openAgent(second);
+	e.closeAgent(second);
+	expect(e.commentRecipient).toBe(second);
+	const point = { x: 207, y: 460 };
+	expect(e.prompt(first, "Review this mark", point, false)).toBeTrue();
+	expect(e.commentRecipient).toBe(first);
+	const thread = e.snapshot().view.pins[0].id;
+	e.openAgent(second);
+	e.dialog({ kind: "comment", point, thread });
+	expect(e.commentRecipient).toBe(first);
+	const empty = new Editor(e.engine, { ...e.doc, agents: [] });
+	expect(empty.commentRecipient).toBeUndefined();
+});
+
+test("a reopened project prefers the most recent valid prompt, even when an older run finished later", () => {
+	const e = client();
+	const a = e.doc.agents[0].id;
+	const b = e.newAgent(false);
+	e.prompt(a, "Review", undefined, false);
+	e.prompt(b, "Design", undefined, false);
+	const tab = new Editor(e.engine, e.doc, {
+		id: "sample",
+		document: e.doc,
+		name: e.doc.name,
+		revision: 18,
+	});
+	const run = (id, baseRevision, note = 0) => ({
+		id: String(baseRevision),
+		agentId: String(id),
+		note,
+		baseRevision,
+		status: "complete",
+	});
+	tab.room.runs = [run(9999, 18), run(b, 17, 99), run(b, 9), run(a, 15)];
+	expect(tab.commentRecipient).toBe(a);
+	tab.openAgent(b);
+	tab.openAgent();
+	expect(tab.commentRecipient).toBe(b);
+	tab.room.runs = [run(a, 19)];
+	expect(tab.commentRecipient).toBe(b);
+});

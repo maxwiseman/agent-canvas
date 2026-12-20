@@ -10,6 +10,9 @@ use crate::{
 use rune::{ChromeInsets, Color, El, PopupItem, PopupMenu, Tx, el, icon, row};
 
 pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
+    const TAB_SIDE: f32 = 32.;
+    const TAB: RoundedRow = RoundedRow::new(TAB_SIDE, 10.);
+    const CLOSE: f32 = 22.;
     let leading = chrome.leading + 14.;
     let trailing = chrome.trailing + 13.;
     let width = m.window.x - leading - trailing;
@@ -23,16 +26,14 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
         .gap(5.)
         .window_drag()
         .child(
-            el().key("canvas-tab")
-                .size(32., 32.)
+            TAB.square(el(), TAB_SIDE)
+                .key("canvas-tab")
                 .role("tab")
                 .label("Canvas")
                 .help("Canvas   ⌘1")
                 .checked(s.active.is_none())
                 .focusable(true)
                 .center()
-                .radius(9.)
-                .continuous_corners()
                 .fill(if s.active.is_none() {
                     t.down
                 } else {
@@ -56,8 +57,6 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
             continue;
         };
         let active = s.active == Some(id);
-        const TAB: RoundedRow = RoundedRow::new(32., 10.);
-        const CLOSE: f32 = 22.;
         bar = bar.child(
             TAB.row()
                 .key(format!("agent-tab-{id}"))
@@ -93,8 +92,7 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
     }
     if s.bots.len() > max || s.doc().agents.len() > s.bots.len() {
         bar = bar.child(
-            t.button("agent-menu", "Project agents", &i::DOWN)
-                .size(26., 26.)
+            TAB.square(t.button("agent-menu", "Project agents", &i::DOWN), TAB_SIDE)
                 .on_press(|s: &mut Studio, tx: &mut Tx| {
                     let mut menu = PopupMenu::new();
                     for agent in &s.doc().agents {
@@ -113,8 +111,11 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
     }
     bar = bar
         .child(
-            t.button("add-agent", "New agent tab   ⌘T", &i::PLUS)
-                .on_press(Studio::new_bot),
+            TAB.square(
+                t.button("add-agent", "New agent tab   ⌘T", &i::PLUS),
+                TAB_SIDE,
+            )
+            .on_press(Studio::new_bot),
         )
         .child(spacer());
     let mut name = row()
@@ -130,6 +131,8 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
         .label(&s.doc().name)
         .help("Canvas menu")
         .focusable(true)
+        .shrink()
+        .min_w(96.)
         .max_w((width * 0.26).min(315.))
         .on_press(|s: &mut Studio, tx: &mut Tx| s.file_menu(tx));
     if s.editing(Field::Document) {

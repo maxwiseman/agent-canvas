@@ -74,6 +74,24 @@ fn demo_bot(s: &mut Studio, pin: bool) {
     }
 }
 
+fn demo_messages(s: &mut Studio, pip: bool) {
+    demo_bot(s, pip);
+    let page = s.page().id;
+    let agent = s.editor.scene.doc.agents.last_mut().unwrap();
+    agent.notes=vec![
+        canvas_core::Note{
+            text:"Create a design reference based on the current designs".into(),
+            answer:Some("I added a reference to the design guide using the festival poster, social post, and pass. The guide covers the type hierarchy, color palette, and spacing around the Forma mark.".into()),
+            context:"Campaign".into(),layer:Some(page),feedback:true,pin:None,
+        },
+        canvas_core::Note{
+            text:"What about typography?".into(),
+            answer:Some("The poster uses Helvetica Neue. The large wordmark sets the scale, and the smaller text groups the dates and location along the bottom edge.".into()),
+            context:"Campaign / Poster".into(),layer:Some(20),feedback:false,pin:None,
+        },
+    ];
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "--render") {
@@ -113,6 +131,8 @@ fn main() {
                 });
             }),
             ("agent", |s| demo_bot(s, false)),
+            ("conversation", |s| demo_messages(s, false)),
+            ("conversation-pip", |s| demo_messages(s, true)),
             ("reference", |s: &mut Studio| {
                 s.select(20, false);
                 demo_bot(s, false)

@@ -93,6 +93,7 @@ export class Editor {
 	private future: Entry[] = [];
 	private listeners = new Set<() => void>();
 	private messageTimer?: number;
+	private recentAgent?: number;
 	private reportCache?: { doc: CanvasDoc; reports: Report[] };
 	private loading = 0;
 	private canceled = false;
@@ -148,6 +149,24 @@ export class Editor {
 	}
 	get active() {
 		return this.data.agent ?? this.data.floating;
+	}
+	get commentRecipient() {
+		const agents = this.doc.agents ?? [];
+		const recent = agents.find((a) => a.id === this.recentAgent);
+		if (recent) return recent.id;
+		if (this.active) return this.active;
+		// A run may finish late. The base revision orders requests by when they began.
+		let latest: number | undefined;
+		let revision = -1;
+		for (const run of this.room?.runs ?? []) {
+			if (run.baseRevision <= revision) continue;
+			const agent = agents.find((a) => a.id === Number(run.agentId));
+			if (agent?.notes[run.note]) {
+				latest = agent.id;
+				revision = run.baseRevision;
+			}
+		}
+		return latest ?? agents.at(-1)?.id;
 	}
 	get primary() {
 		return this.data.index.get(this.selected.at(-1) ?? 0)?.node;
@@ -210,6 +229,12 @@ export class Editor {
 		for (const fn of this.listeners) fn();
 	}
 	dialog(dialog?: Dialog) {
+		if (dialog?.kind === "comment" && dialog.thread) {
+			const owner = this.doc.agents?.find((a) =>
+				a.notes.some((n) => n.pin?.id === dialog.thread),
+			);
+			if (owner) this.recentAgent = owner.id;
+		}
 		this.ui({ dialog, error: "" });
 	}
 	warn = (error: unknown) => this.ui({ error: describe(error), notice: "" });
@@ -243,6 +268,7 @@ export class Editor {
 			: doc.pages[0].id;
 		const agent = (id?: number) =>
 			doc.agents?.some((a) => a.id === id) ? id : undefined;
+		this.recentAgent = agent(this.recentAgent);
 		this.ui({
 			doc,
 			index,
@@ -439,6 +465,7 @@ export class Editor {
 		return result?.agent;
 	}
 	openAgent(id?: number, floating = false) {
+		if (id) this.recentAgent = id;
 		const tabs =
 			id && !this.data.tabs.includes(id)
 				? [...this.data.tabs, id]
@@ -462,6 +489,7 @@ export class Editor {
 		if (!text.trim()) return false;
 		const result = this.edit({ op: "prompt", agent, text: text.trim(), point });
 		if (result?.note === undefined) return false;
+		this.recentAgent = agent;
 		if (send) this.run(agent, result.note);
 		return true;
 	}

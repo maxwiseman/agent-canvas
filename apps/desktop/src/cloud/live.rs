@@ -55,6 +55,11 @@ impl Connection {
     }
 }
 
+pub enum Progress<'a> {
+    Activity(&'a str),
+    Reply(&'a str),
+}
+
 impl Cloud {
     pub fn visible_window(&self) -> bool {
         self.live.focused && !self.live.hidden
@@ -85,12 +90,14 @@ impl Cloud {
         }
         Mood::Idle
     }
-    pub fn progress(&self, id: u64, index: usize) -> &str {
+    pub fn progress(&self, id: u64, index: usize) -> Progress<'_> {
         if self.running == Some((id, index)) {
             return if self.local_text.is_empty() {
-                "Starting…"
+                Progress::Activity("Starting…")
+            } else if self.local_mood == crate::avatar::Mood::Reply {
+                Progress::Reply(&self.local_text)
             } else {
-                &self.local_text
+                Progress::Activity(&self.local_text)
             };
         }
         if let Some(run) = self
@@ -100,19 +107,19 @@ impl Cloud {
         {
             if let Some(p) = self.previews.get(&run.id) {
                 if !p.text.is_empty() {
-                    return &p.text;
+                    return Progress::Reply(&p.text);
                 }
                 if !p.activity.is_empty() {
-                    return &p.activity;
+                    return Progress::Activity(&p.activity);
                 }
             }
-            return match run.phase.as_str() {
+            return Progress::Activity(match run.phase.as_str() {
                 "trial" => "Testing a fresh design…",
                 "trainer" => "Reviewing the brand guide…",
                 _ => "Designing…",
-            };
+            });
         }
-        "Waiting to send…"
+        Progress::Activity("Waiting to send…")
     }
 
     pub(super) fn set_runs(&mut self, runs: Vec<Run>) {
@@ -296,5 +303,55 @@ impl Studio {
         let assets = link.assets.clone();
         self.apply_remote(Download { doc, head, assets }, agent, tx);
         self.schedule_next();
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newest_valid_prompt_sets_the_recipient_only_until_the_user_chooses_one() {
+        let mut studio = Studio::default();
+        crate::demo_messages(&mut studio, false);
+        let first = studio.active.take().unwrap();
+        let doc = &mut studio.editor.scene.doc;
+        let second = doc.add_agent("Scout".into(), true, 1);
+        doc.agent_mut(second).unwrap().notes = doc.agent(first).unwrap().notes.clone();
+        let run = |agent: u64, note, revision: u64| Run {
+            id: revision.to_string(),
+            agent_id: agent.to_string(),
+            note,
+            base_revision: revision,
+            revision: None,
+            phase: "designer".into(),
+            status: "running".into(),
+        };
+        studio.cloud.set_runs(vec![
+            run(9999, 0, 19),
+            run(second, 100, 18),
+            run(second, 0, 8),
+            run(first, 0, 15),
+        ]);
+        assert_eq!(studio.comment_recipient(), Some(first));
+        studio.send_note(second, 0);
+        assert_eq!(studio.comment_recipient(), Some(second));
+        studio.queue_note(first, 0);
+        assert_eq!(studio.comment_recipient(), Some(second));
+        assert!(matches!(
+            studio.cloud.progress(first, 0),
+            Progress::Activity(_)
+        ));
+        studio
+            .cloud
+            .previews
+            .entry("15".into())
+            .or_default()
+            .consume(
+                &serde_json::json!({"sequence":0,"chunk":{"type":"text-delta","delta":"Updated"}}),
+            );
+        assert!(matches!(
+            studio.cloud.progress(first, 0),
+            Progress::Reply("Updated")
+        ));
     }
 }

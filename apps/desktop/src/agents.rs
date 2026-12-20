@@ -12,6 +12,7 @@ impl Studio {
     pub fn pin(&mut self, id: Id, tx: &mut Tx) {
         self.set_tab(None, tx);
         self.pinned = Some(id);
+        self.recent_agent = Some(id);
         tx.focus_when_shown("agent-brief", false);
     }
     fn note(&mut self, id: Id, tx: &mut Tx) {
@@ -154,162 +155,17 @@ pub fn panel(s: &Studio, id: Id, t: Theme, size: Point, pip: bool) -> El {
     if agent.notes.is_empty() {
         body = body.child(empty(s, t, agent, pip, h, connected));
     } else {
+        let chat = Messages::new(t, w - if pip { 28. } else { 52. }, pip);
         let mut history = col()
             .key("notes")
             .w_full()
-            .gap(16.)
+            .py(if pip { 3. } else { 8. })
+            .gap(if pip { 20. } else { 28. })
             .grow(1.)
             .min_h(0.)
             .scroll(ScrollSpec { stick_bottom: true });
         for (index, note) in agent.notes.iter().enumerate() {
-            let target = note.layer.filter(|&id| s.doc().get(id).is_some());
-            let head = label(
-                format!(
-                    "{}  ·  {}",
-                    if note.pin.is_some() {
-                        "Comment"
-                    } else if note.feedback {
-                        "Feedback"
-                    } else {
-                        "Brief"
-                    },
-                    note.context
-                ),
-                11.,
-                515.,
-                t.dim,
-            )
-            .truncate();
-            let mut bubble = col()
-                .key(format!("note-{index}"))
-                .w_full()
-                .gap(7.)
-                .padding(12.)
-                .fill(t.field)
-                .radius(12.)
-                .continuous_corners()
-                .child(head)
-                .child(
-                    label(&note.text, 13., 445., t.text)
-                        .w_full()
-                        .wrap()
-                        .selectable(true),
-                );
-
-            if let Some(pin) = &note.pin {
-                let id = pin.id;
-                let subtitle = if pin.resolved { "Resolved" } else { "View pin" };
-                bubble = bubble.child(
-                    row()
-                        .key(format!("show-pin-{id}"))
-                        .gap(6.)
-                        .h(23.)
-                        .center_y()
-                        .on_press(move |s: &mut Studio, tx: &mut Tx| s.open_thread(id, true, tx))
-                        .child(icon(&i::COMMENT, 14.).color(t.accent))
-                        .child(label(
-                            format!(
-                                "{subtitle}  ·  {:.0}, {:.0}",
-                                pin.anchor.point.x, pin.anchor.point.y
-                            ),
-                            11.5,
-                            520.,
-                            t.accent,
-                        )),
-                );
-                for reply in &pin.replies {
-                    bubble = bubble
-                        .child(t.caption(if reply.from_agent { &agent.name } else { "You" }))
-                        .child(
-                            label(&reply.text, 13., 440., t.text)
-                                .w_full()
-                                .wrap()
-                                .selectable(true),
-                        );
-                }
-            } else if let Some(layer) = target {
-                bubble = bubble.child(
-                    row()
-                        .key(format!("review-{index}"))
-                        .w_full()
-                        .center_y()
-                        .gap(6.)
-                        .child(
-                            el().key(format!("focus-{index}"))
-                                .h(23.)
-                                .center_y()
-                                .on_press(move |s: &mut Studio, tx: &mut Tx| {
-                                    s.pin(id, tx);
-                                    s.go_to_layer(layer);
-                                })
-                                .child(label("Show on canvas", 11.5, 540., t.accent)),
-                        ),
-                );
-            }
-            if let Some(answer) = &note.answer {
-                bubble = bubble.child(label(&agent.name, 12., 580., t.accent)).child(
-                    label(answer, 13., 450., t.text)
-                        .w_full()
-                        .wrap()
-                        .selectable(true),
-                );
-            } else if s.cloud.queued(id, index) {
-                bubble = bubble.child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(10.)
-                        .child(crate::avatar::agent(
-                            s,
-                            t,
-                            agent,
-                            if pip { 32. } else { 46. },
-                            false,
-                        ))
-                        .child(
-                            label(s.cloud.progress(id, index), 13., 450., t.dim)
-                                .w(0.)
-                                .grow(1.)
-                                .min_w(0.)
-                                .wrap(),
-                        ),
-                );
-            } else if note
-                .pin
-                .as_ref()
-                .is_none_or(|p| !p.resolved && !p.replies.last().is_some_and(|r| r.from_agent))
-                && connected
-            {
-                if let Some(e) = s.cloud.agent_error(id, index) {
-                    bubble = bubble.child(label(e, 12., 460., t.danger).w_full().wrap());
-                }
-                bubble = bubble.child(
-                    t.action(
-                        &format!("send-{id}-{index}"),
-                        if s.cloud.agent_error(id, index).is_some() {
-                            "Retry"
-                        } else {
-                            "Send to agent"
-                        },
-                        false,
-                    )
-                    .on_press(move |s: &mut Studio| s.send_note(id, index)),
-                );
-            }
-            if agent.trainer || note.feedback {
-                bubble = bubble.child(
-                    el().key(format!("teach-{index}"))
-                        .role("button")
-                        .label("Create rule from feedback")
-                        .h(23.)
-                        .center_y()
-                        .on_press(move |s: &mut Studio, tx: &mut Tx| {
-                            s.rule_from_note(id, index, tx)
-                        })
-                        .child(label("Create rule from feedback", 11.5, 545., t.accent)),
-                );
-            }
-            history = history.child(bubble);
+            history = history.child(chat.turn(s, agent, index, note, connected));
         }
         body = body.child(history);
         if !connected {
@@ -503,4 +359,212 @@ fn role_picker(agent: &Agent, t: Theme) -> El {
         }));
     }
     modes
+}
+/// A transcript is a series of messages. Only the user's words get a
+/// background. Streaming and committed replies share the same text layout.
+#[derive(Clone, Copy)]
+pub struct Messages {
+    t: Theme,
+    compact: bool,
+    limit: f32,
+}
+
+impl Messages {
+    pub fn new(t: Theme, width: f32, compact: bool) -> Self {
+        Self {
+            t,
+            compact,
+            limit: (width * if compact { 0.86 } else { 0.76 }).floor(),
+        }
+    }
+
+    fn text(self, content: &str) -> El {
+        let style = if self.compact {
+            TextStyle::new(13., 400.).lh(18.)
+        } else {
+            TextStyle::new(14., 400.).lh(21.)
+        };
+        rune::text(content.to_owned())
+            .font(style)
+            .color(self.t.text)
+            .wrap()
+            .selectable(true)
+    }
+
+    pub fn user(self, key: String, content: &str) -> El {
+        let (x, y, radius) = if self.compact {
+            (12., 7., 15.)
+        } else {
+            (16., 9., 18.)
+        };
+        row().w_full().child(spacer()).child(
+            el().key(key)
+                .max_w(self.limit)
+                .px(x)
+                .py(y)
+                .radius(radius)
+                .continuous_corners()
+                .fill(self.t.field)
+                .child(self.text(content).max_w(self.limit - 2. * x)),
+        )
+    }
+
+    pub fn reply(self, key: String, content: &str) -> El {
+        self.text(content).key(key).w_full()
+    }
+
+    fn actions(self, s: &Studio, agent: &Agent, index: usize, note: &Note) -> Option<El> {
+        let id = agent.id;
+        let t = self.t;
+        let mut actions = row()
+            .key(format!("message-actions-{index}"))
+            .w_full()
+            .center_y()
+            .gap(2.)
+            .child(spacer());
+        let teach = agent.trainer || note.feedback;
+        let context = |key: String, desc: String, name: &str, glyph: &'static rune::Icon| {
+            row()
+                .key(key)
+                .role("button")
+                .focusable(true)
+                .label(desc.clone())
+                .help(desc)
+                .h(24.)
+                .px(6.)
+                .gap(4.)
+                .center_y()
+                .max_w(self.limit - if teach { 26. } else { 0. })
+                .min_w(0.)
+                .shrink()
+                .radius(7.)
+                .continuous_corners()
+                .hover(t.hover)
+                .press(t.down)
+                .child(icon(glyph, 13.).color(t.faint).a11y_hidden())
+                .child(label(name, 11.5, 460., t.dim).min_w(0.).shrink().truncate())
+        };
+        if let Some(pin) = &note.pin {
+            let pin_id = pin.id;
+            let title = if pin.resolved { "Resolved" } else { "View pin" };
+            let name = format!("{title} · {}", note.context);
+            let help = format!(
+                "Show comment at {:.0}, {:.0}",
+                pin.anchor.point.x, pin.anchor.point.y
+            );
+            actions = actions.child(
+                context(format!("show-pin-{pin_id}"), help, &name, &i::COMMENT)
+                    .on_press(move |s: &mut Studio, tx: &mut Tx| s.open_thread(pin_id, true, tx)),
+            );
+        } else if let Some(layer) = note.layer.and_then(|id| s.doc().get(id)) {
+            let layer_id = layer.id;
+            let glyph = if s.doc().pages.iter().any(|p| p.id == layer_id) {
+                &i::PAGE
+            } else {
+                &i::LAYERS
+            };
+            actions = actions.child(
+                context(
+                    format!("focus-{index}"),
+                    format!("Show on canvas · {}", note.context),
+                    &layer.name,
+                    glyph,
+                )
+                .on_press(move |s: &mut Studio, tx: &mut Tx| {
+                    s.pin(id, tx);
+                    s.go_to_layer(layer_id);
+                }),
+            );
+        } else if !teach {
+            return None;
+        }
+        if teach {
+            actions = actions.child(
+                t.button(
+                    format!("teach-{index}"),
+                    "Create rule from feedback",
+                    &i::CHECKLIST,
+                )
+                .size(24., 24.)
+                .on_press(move |s: &mut Studio, tx: &mut Tx| s.rule_from_note(id, index, tx)),
+            );
+        }
+        Some(actions)
+    }
+
+    fn turn(self, s: &Studio, agent: &Agent, index: usize, note: &Note, connected: bool) -> El {
+        let id = agent.id;
+        let t = self.t;
+        let mut turn = col()
+            .key(format!("note-{index}"))
+            .w_full()
+            .gap(if self.compact { 10. } else { 14. })
+            .child(
+                col()
+                    .w_full()
+                    .gap(3.)
+                    .child(self.user(format!("user-{index}"), &note.text))
+                    .children(self.actions(s, agent, index, note)),
+            );
+        if let Some(pin) = &note.pin {
+            for (n, reply) in pin.replies.iter().enumerate() {
+                let key = format!("reply-{}-{n}", pin.id);
+                turn = turn.child(if reply.from_agent {
+                    self.reply(key, &reply.text)
+                } else {
+                    self.user(key, &reply.text)
+                });
+            }
+        }
+        let answer_key = format!("answer-{index}");
+        if let Some(text) = &note.answer {
+            turn = turn.child(self.reply(answer_key, text));
+        } else if s.cloud.queued(id, index) {
+            use crate::cloud::Progress;
+            turn = turn.child(match s.cloud.progress(id, index) {
+                Progress::Reply(text) => self.reply(answer_key, text),
+                Progress::Activity(status) => row()
+                    .key(format!("progress-{index}"))
+                    .w_full()
+                    .center_y()
+                    .gap(7.)
+                    .child(crate::avatar::agent(
+                        s,
+                        t,
+                        agent,
+                        if self.compact { 26. } else { 34. },
+                        false,
+                    ))
+                    .child(
+                        label(status, if self.compact { 12. } else { 13. }, 450., t.dim)
+                            .w(0.)
+                            .grow(1.)
+                            .min_w(0.)
+                            .wrap(),
+                    ),
+            });
+        } else if connected
+            && note
+                .pin
+                .as_ref()
+                .is_none_or(|p| !p.resolved && !p.replies.last().is_some_and(|r| r.from_agent))
+        {
+            let problem = s.cloud.agent_error(id, index);
+            if let Some(error) = problem {
+                turn = turn.child(label(error, 12., 460., t.danger).w_full().wrap());
+            }
+            let label = if problem.is_some() {
+                "Retry"
+            } else {
+                "Send to agent"
+            };
+            turn = turn.child(
+                row().w_full().child(
+                    t.action(&format!("send-{id}-{index}"), label, false)
+                        .on_press(move |s: &mut Studio| s.send_note(id, index)),
+                ),
+            );
+        }
+        turn
+    }
 }

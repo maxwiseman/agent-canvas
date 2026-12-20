@@ -1,8 +1,10 @@
 import {
 	ArrowUp,
 	CircleCheck,
+	File,
 	GraduationCap,
 	History,
+	Layers,
 	Maximize2,
 	MessageSquare,
 	MessagesSquare,
@@ -68,6 +70,8 @@ function Message({
 }) {
 	const { e, s } = useEditor();
 	const pin = note.pin;
+	const target = note.layer && s.index.get(note.layer)?.node;
+	const TargetIcon = target && target.kind.type !== "page" ? Layers : File;
 	const state = s.cloud?.messages.get(`${agent.id}.${index}`);
 	const live = state?.status === "starting" || state?.status === "running";
 	const waiting =
@@ -83,6 +87,7 @@ function Message({
 	}
 	return (
 		<article className="message">
+			<p className="from-me">{note.text}</p>
 			{!inThread && (
 				<div className="message-target">
 					{pin ? (
@@ -90,16 +95,19 @@ function Message({
 							<MessageSquare size={13} />
 							{pin.resolved ? "Resolved" : "View comment"}
 						</button>
-					) : note.layer && s.index.has(note.layer) ? (
-						<button type="button" onClick={() => e.focus(note.layer ?? 0)}>
-							{note.context}
+					) : target ? (
+						<button
+							type="button"
+							title={note.context}
+							onClick={() => e.focus(target.id)}
+						>
+							<TargetIcon size={13} /> {target.name}
 						</button>
 					) : (
 						note.context
 					)}
 				</div>
 			)}
-			<p className="from-me">{note.text}</p>
 			{pin?.replies.map((reply, i) => (
 				<p
 					className={reply.from_agent ? "from-agent" : "from-me"}
@@ -109,12 +117,18 @@ function Message({
 				</p>
 			))}
 			{note.answer && <p className="from-agent">{note.answer}</p>}
-			{live && waiting && (
-				<p className="progress" role="status">
-					<Avatar seed={agent.avatar} size={38} agent={agent.id} />{" "}
-					{state.progress}
-				</p>
-			)}
+			{live &&
+				waiting &&
+				(state.reply ? (
+					<p className="from-agent" aria-live="polite">
+						{state.reply}
+					</p>
+				) : (
+					<p className="progress" role="status">
+						<Avatar seed={agent.avatar} size={30} agent={agent.id} />
+						{state.progress}
+					</p>
+				))}
 			{!live && waiting && canRun(agent, !!e.room) && (
 				<button
 					type="button"
@@ -408,10 +422,11 @@ export function Chat({
 }
 export function Comment({ point, thread }: { point: Point; thread?: number }) {
 	const { e, s } = useEditor();
-	const [target, setTarget] = useState(e.active ?? s.doc.agents?.[0]?.id);
+	const [target, setTarget] = useState(() => e.commentRecipient);
 	const agent = thread
 		? s.doc.agents?.find((a) => a.notes.some((n) => n.pin?.id === thread))
-		: s.doc.agents?.find((a) => a.id === target);
+		: (s.doc.agents?.find((a) => a.id === target) ??
+			s.doc.agents?.find((a) => a.id === e.commentRecipient));
 	const index =
 		thread && agent ? agent.notes.findIndex((n) => n.pin?.id === thread) : -1;
 	const note = agent?.notes[index];

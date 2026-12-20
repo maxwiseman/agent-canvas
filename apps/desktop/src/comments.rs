@@ -17,14 +17,19 @@ pub struct Composer {
 }
 
 impl Studio {
+    pub(crate) fn comment_recipient(&self) -> Option<Id> {
+        // Closing a tab or returning to the canvas must not change who gets the next pin.
+        [self.recent_agent, self.active, self.pinned]
+            .into_iter()
+            .flatten()
+            .find(|&id| self.doc().agent(id).is_some())
+            .or_else(|| self.cloud.latest_agent(self.doc()))
+            .or_else(|| self.doc().agents.last().map(|a| a.id))
+    }
     pub fn start_comment(&mut self, point: Point, tx: &mut Tx) {
         let zoom = self.camera(self.stage.size()).zoom;
         let anchor = Anchor::at(self.page(), point, 2. / zoom);
-        let agent = self
-            .pinned
-            .or(self.comment_agent)
-            .filter(|id| self.doc().agent(*id).is_some())
-            .or_else(|| self.doc().agents.first().map(|a| a.id));
+        let agent = self.comment_recipient();
         self.choose(Tool::Select);
         self.hide_comments = false;
         self.comment = Some(Composer {
@@ -65,7 +70,7 @@ impl Studio {
             self.camera = Some(camera);
         }
         self.hide_comments = false;
-        self.comment_agent = Some(agent);
+        self.recent_agent = Some(agent);
         self.comment = Some(Composer {
             anchor,
             agent: Some(agent),
@@ -109,7 +114,6 @@ impl Studio {
         if self.error.is_some() {
             return;
         }
-        self.comment_agent = agent;
         if let Some(id) = agent
             && let Some(a) = self.doc().agent(id)
         {
@@ -204,21 +208,26 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
     let person = draft.agent.and_then(|id| s.doc().agent(id));
     let seed = person.map_or(0, |a| a.avatar);
     root = root.child(marker(t, pos, true, seed).key("pending-pin"));
-    let width = (size.x - 24.).min(292.);
+    const INSET: f32 = 12.;
+    const GAP: f32 = 9.;
+    const HEADER: f32 = 29.;
+    const FIELD: f32 = 58.;
+    const FOOTER: f32 = 31.;
+    let width = (size.x - 2. * INSET).min(292.);
     let existing = draft
         .thread
         .and_then(|id| s.doc().comments().find(|(_, _, c)| c.id == id));
     let height = if existing.is_some() {
         (size.y - 106.).min(314.)
     } else {
-        176.
+        2. * INSET + HEADER + GAP + FIELD + GAP + FOOTER
     };
     let x = if pos.x + width + 46. < size.x {
         pos.x + 36.
     } else if pos.x - width > 18. {
         pos.x - width - 9.
     } else {
-        (pos.x - width * 0.5).clamp(12., size.x - width - 12.)
+        (pos.x - width * 0.5).clamp(INSET, (size.x - width - INSET).max(INSET))
     };
     let mut y = pos.y - 36.;
     if pos.x > x && pos.x < x + width {
@@ -235,8 +244,8 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
         .label("Canvas comment")
         .absolute(x, y)
         .size(width, height)
-        .padding(12.)
-        .gap(9.)
+        .padding(INSET)
+        .gap(GAP)
         .fill(t.panel)
         .radius(15.)
         .continuous_corners()
@@ -245,7 +254,7 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
         .modal(true, |s: &mut Studio| s.comment = None);
     let mut head = row()
         .w_full()
-        .h(29.)
+        .h(HEADER)
         .center_y()
         .gap(6.)
         .child(avatar(seed, 23.));
@@ -264,28 +273,22 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
                 .size(24., 24.)
                 .on_press(move |s: &mut Studio, tx: &mut Tx| s.resolve(id, !resolved, tx)),
             );
+        let chat = crate::agents::Messages::new(t, width - 2. * INSET, true);
         let mut history = col()
             .key("comment-thread")
             .w_full()
             .grow(1.)
             .min_h(0.)
-            .gap(7.)
+            .gap(10.)
             .scroll(ScrollSpec { stick_bottom: true })
-            .child(
-                label(&note.text, 13., 460., t.text)
-                    .w_full()
-                    .wrap()
-                    .selectable(true),
-            );
-        for reply in &thread.replies {
-            history = history
-                .child(t.caption(if reply.from_agent { &agent.name } else { "You" }))
-                .child(
-                    label(&reply.text, 13., 460., t.text)
-                        .w_full()
-                        .wrap()
-                        .selectable(true),
-                );
+            .child(chat.user(format!("thread-{id}"), &note.text));
+        for (index, reply) in thread.replies.iter().enumerate() {
+            let key = format!("thread-{id}-{index}");
+            history = history.child(if reply.from_agent {
+                chat.reply(key, &reply.text)
+            } else {
+                chat.user(key, &reply.text)
+            });
         }
         card = card.child(head.child(close(t))).child(history);
     } else {
@@ -322,7 +325,7 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
         .key("comment-text")
         .label(hint)
         .w_full()
-        .h(58.)
+        .h(FIELD)
         .padding(8.)
         .radius(8.)
         .fill(t.field)
@@ -338,7 +341,7 @@ pub fn overlay(mut root: El, s: &Studio, t: Theme, camera: Camera, size: Point) 
         .unwrap_or_else(|| s.page());
     let anchor = row()
         .w_full()
-        .h(31.)
+        .h(FOOTER)
         .gap(7.)
         .center_y()
         .child(icon(&i::CROSS, 14.).color(t.faint))

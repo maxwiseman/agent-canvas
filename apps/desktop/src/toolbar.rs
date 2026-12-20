@@ -66,7 +66,7 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
         .filter(|(_, options)| !options.is_empty())
         .count() as f32;
     let tools = (buttons.len() + 1) as f32; // The image picker is a separate action.
-    let gaps = tools + menus; // One divider, one fewer gap than children.
+    let gaps = tools; // One divider. A split button occupies a single slot.
     let width = tools * side + menus * MORE + DIVIDER + gaps * GAP + 2. * INSET;
     let height = side + 2. * INSET;
     let shape = RoundedRow::new(height, CORNER);
@@ -93,65 +93,84 @@ pub fn tools(s: &Studio, t: Theme, size: Point) -> El {
                         .on_press(Studio::place_images),
                 );
         }
-        bar = bar.child(
-            shape
-                .square(el(), side)
-                .key(format!("tool-{tool:?}"))
-                .role("button")
-                .label(title)
-                .help(title)
-                .focusable(true)
-                .checked(selected)
-                .center()
-                .fill(if selected {
-                    t.accent
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(t.hover)
-                .press(t.down)
-                .on_press(move |s: &mut Studio, tx: &mut Tx| {
-                    s.choose(tool);
-                    tx.instant();
-                })
-                .child(icon(glyph, 20.).color(if selected { Color::WHITE } else { t.text })),
-        );
-        if !options.is_empty() {
+        // Hover anywhere lights the group. Only the menu end adds a second tint.
+        let radius = shape.inner_radius(side);
+        let control = rune::row()
+            .key(format!("control-{tool:?}"))
+            .h(side)
+            .center_y()
+            .radius(radius)
+            .continuous_corners()
+            .fill(if selected {
+                t.accent
+            } else {
+                Color::TRANSPARENT
+            })
+            .hover(t.hover)
+            .press(t.down)
+            .child(
+                el().size(side, side)
+                    .key(format!("tool-{tool:?}"))
+                    .role("button")
+                    .label(title)
+                    .help(title)
+                    .focusable(true)
+                    .checked(selected)
+                    .center()
+                    .on_press(move |s: &mut Studio, tx: &mut Tx| {
+                        s.choose(tool);
+                        tx.instant();
+                    })
+                    .child(icon(glyph, 20.).color(if selected { Color::WHITE } else { t.text })),
+            );
+        if options.is_empty() {
+            bar = bar.child(control);
+        } else {
             let key = format!("more-{tool:?}");
             bar = bar.child(
-                el().key(key.clone())
-                    .role("button")
-                    .label("More tools")
-                    .size(MORE, side)
-                    .center()
-                    .hover_group()
-                    .focusable(true)
-                    .child(
-                        el().key(format!("highlight-{key}"))
-                            .size(MORE, MORE)
-                            .center()
-                            .radius(5.)
-                            .continuous_corners()
-                            .group_fill(t.hover)
-                            .child(icon(&i::DOWN, 12.).color(t.dim)),
-                    )
-                    .on_press(move |_: &mut Studio, tx: &mut Tx| {
-                        let mut menu = rune::PopupMenu::new();
-                        for (j, choice) in options.iter().enumerate() {
-                            menu = menu.item(
-                                rune::PopupItem::new(j.to_string(), choice.info().0)
-                                    .checked(*choice == tool),
-                            );
-                        }
-                        tx.popup_menu(menu, key.clone(), move |s: &mut Studio, p, _| {
-                            if let Some(choice) = p
-                                .and_then(|v| v.parse::<usize>().ok())
-                                .and_then(|j| options.get(j))
-                            {
-                                s.choose(*choice);
+                control.child(
+                    el().key(key.clone())
+                        .role("button")
+                        .label("More tools")
+                        .size(MORE, side)
+                        .pr(2.)
+                        .corners([0., radius, radius, 0.])
+                        .continuous_corners()
+                        .hover(if selected {
+                            Color::WHITE.alpha(0.15)
+                        } else {
+                            t.hover
+                        })
+                        .press(if selected {
+                            Color::WHITE.alpha(0.22)
+                        } else {
+                            t.down
+                        })
+                        .center()
+                        .focusable(true)
+                        .child(icon(&i::DOWN, 12.).color(if selected {
+                            Color::WHITE
+                        } else {
+                            t.dim
+                        }))
+                        .on_press(move |_: &mut Studio, tx: &mut Tx| {
+                            let mut menu = rune::PopupMenu::new();
+                            for (j, choice) in options.iter().enumerate() {
+                                menu = menu.item(
+                                    rune::PopupItem::new(j.to_string(), choice.info().0)
+                                        .checked(*choice == tool),
+                                );
                             }
-                        });
-                    }),
+                            tx.popup_menu(menu, key.clone(), move |s: &mut Studio, p, _| {
+                                if let Some(choice) = p
+                                    .and_then(|v| v.parse::<usize>().ok())
+                                    .and_then(|j| options.get(j))
+                                {
+                                    s.choose(*choice);
+                                }
+                            });
+                        }),
+                ),
             );
         }
     }

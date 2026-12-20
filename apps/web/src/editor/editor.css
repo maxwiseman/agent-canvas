@@ -943,31 +943,32 @@ body:has(.studio) > .top {
 			height: calc(var(--tool) * 0.517);
 		}
 		& button.tool-more {
-			width: calc(var(--tool) * 0.45);
-			margin-left: -2px;
-			position: relative;
-			background: transparent;
-		}
-		& button.tool-more:hover {
-			background: transparent;
-		}
-		& .tool-more:hover::before {
-			content: "";
-			position: absolute;
-			width: 100%;
-			aspect-ratio: 1;
-			border-radius: 5px;
-			background: var(--hover);
-		}
-		& .tool-more svg {
-			position: relative;
+			width: calc(var(--tool) * 0.5);
+			padding-right: 2px;
+			border-radius: 0 10px 10px 0;
 		}
 		& .tool-group {
 			position: relative;
-		}
-		& .icon-button[aria-pressed="true"] {
-			background: var(--accent);
-			color: white;
+			border-radius: 10px;
+			--menu-tint: color-mix(in srgb, currentColor 7%, transparent);
+			&:hover,
+			&:has(.tool-list) {
+				background: var(--hover);
+			}
+			&:has(> .icon-button[aria-pressed="true"]) {
+				--menu-tint: rgb(255 255 255 / 15%);
+				background: var(--accent);
+				color: white;
+			}
+			& > button.icon-button,
+			& > button.icon-button:is(:hover, :active, [aria-pressed="true"]) {
+				background: transparent;
+				color: inherit;
+			}
+			& > button.icon-button.tool-more:hover,
+			&:has(.tool-list) > button.icon-button.tool-more {
+				background: var(--menu-tint);
+			}
 		}
 		& .tool-group:first-child .icon-button[aria-pressed="true"] svg {
 			fill: currentColor;
@@ -1598,6 +1599,8 @@ body:has(.studio) > .top {
 	& .message-target {
 		align-self: end;
 		max-width: 100%;
+		margin-top: -6px;
+		color: var(--muted);
 	}
 	& .message-target button {
 		padding: 0 3px;
@@ -1618,21 +1621,35 @@ body:has(.studio) > .top {
 	}
 	& .from-me {
 		align-self: end;
-		max-width: 90%;
+		max-width: 76%;
 		background: var(--soft);
-		border-radius: 15px 15px 3px;
-		padding: 10px 14px;
+		border-radius: 18px;
+		padding: 9px 16px;
 	}
-	& .from-agent,
-	& .progress {
-		padding: 3px;
+	& .from-agent {
+		padding: 0;
 	}
 	& .progress {
+		display: flex;
+		align-items: center;
+		gap: 7px;
 		color: var(--muted);
 	}
 	& .replay {
 		font-size: 0.94em;
 		align-self: start;
+	}
+}
+.studio :is(.pip, .dialog) .message .from-me {
+	max-width: 86%;
+	border-radius: 15px;
+	padding: 7px 12px;
+}
+@media (max-width: 859px) {
+	.studio .message .from-me {
+		max-width: 86%;
+		border-radius: 15px;
+		padding: 7px 12px;
 	}
 }
 @media (max-width: 1110px) {

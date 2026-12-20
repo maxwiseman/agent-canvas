@@ -545,9 +545,8 @@ export class Room {
 		const status = this.queuedPrompts.has(`${agentId}.${note}`)
 			? "starting"
 			: r?.status;
-		const live = r ? this.feed.get(r.id) : undefined;
+		const live = r && status === "running" ? this.feed.get(r.id) : undefined;
 		const progress =
-			live?.text ||
 			live?.label ||
 			(status === "starting"
 				? "Starting…"
@@ -564,7 +563,7 @@ export class Room {
 					: status === "failed" || status === "conflict"
 						? "paused"
 						: "idle";
-		return { status, progress, mood };
+		return { status, progress, reply: live?.text, mood };
 	}
 	async agent(agentId: number, note: number) {
 		const key = `${agentId}.${note}`;

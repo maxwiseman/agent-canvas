@@ -10,6 +10,7 @@ export type Layer = {
 	kind: {
 		type: string;
 		data_uri?: string;
+		pdf?: string;
 		text?: string;
 		[key: string]: unknown;
 	};

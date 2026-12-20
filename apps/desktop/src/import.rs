@@ -13,6 +13,7 @@ pub fn bitmap(data: &[u8], mime: &str, w: u32, h: u32) -> Layer {
     Layer::new(
         Kind::Image {
             data_uri: uri.into(),
+            pdf: None,
         },
         Rect::new(0., 0., w as f32, h as f32),
     )

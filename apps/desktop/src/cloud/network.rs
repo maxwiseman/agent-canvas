@@ -22,8 +22,13 @@ pub struct Session {
     pub(super) token: String,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Default, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct Head {
+    #[serde(default)]
+    pub opened_at: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<String>,
     pub id: String,
     pub name: String,
     pub revision: u64,
@@ -307,8 +312,8 @@ pub(super) fn has_references(doc: &Document) -> bool {
     let mut found = false;
     for page in &doc.pages {
         page.visit(&mut |layer| {
-            if let Kind::Image { data_uri } = &layer.kind {
-                found |= data_uri.contains(",~");
+            if let Kind::Image { data_uri, pdf } = &layer.kind {
+                found |= data_uri.contains(",~") || pdf.as_ref().is_some_and(|p| p.contains(",~"));
             }
         });
     }
@@ -317,8 +322,11 @@ pub(super) fn has_references(doc: &Document) -> bool {
 
 fn images(doc: &mut Document, mut f: impl FnMut(&mut Arc<str>) -> Result<()>) -> Result<()> {
     fn visit(node: &mut Layer, f: &mut impl FnMut(&mut Arc<str>) -> Result<()>) -> Result<()> {
-        if let Kind::Image { data_uri } = &mut node.kind {
+        if let Kind::Image { data_uri, pdf } = &mut node.kind {
             f(data_uri)?;
+            if let Some(pdf) = pdf {
+                f(pdf)?;
+            }
         }
         for child in &mut node.children {
             visit(child, f)?;
@@ -401,6 +409,48 @@ pub(super) fn hydrate(
     doc.validate()?;
     Ok(cache.into_keys().collect())
 }
+impl Session {
+    pub fn thumbnail(&self, id: Uuid) -> Result<Vec<u8>> {
+        let data =
+            send(self.authorize(client()?.get(format!("{ORIGIN}/api/projects/{id}/preview"))))?
+                .bytes()?;
+        Ok(data.to_vec())
+    }
+    pub fn opened(&self, id: &str) -> Result<()> {
+        send(
+            self.authorize(client()?.post(format!("{ORIGIN}/api/projects/{id}")))
+                .json(&serde_json::json!({"action":"open"})),
+        )?;
+        Ok(())
+    }
+    pub fn manage(
+        &self,
+        id: Uuid,
+        revision: u64,
+        action: crate::library::Action,
+        name: String,
+    ) -> Result<()> {
+        use crate::library::Action;
+        let url = format!("{ORIGIN}/api/projects/{id}");
+        let mut data = serde_json::json!({"baseRevision":revision});
+        let req = if action == Action::Delete {
+            client()?.delete(url)
+        } else {
+            data["name"] = name.into();
+            data["mutationId"] = Uuid::new_v4().to_string().into();
+            data["action"] = if action == Action::Rename {
+                "rename".into()
+            } else {
+                data["target"] = Uuid::new_v4().to_string().into();
+                "duplicate".into()
+            };
+            client()?.post(url)
+        };
+        send(self.authorize(req).json(&data))?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,6 +465,7 @@ mod tests {
                 Layer::new(
                     Kind::Image {
                         data_uri: data_uri.clone(),
+                        pdf: None,
                     },
                     Rect::new(10., 10., 30., 30.),
                 ),
@@ -452,6 +503,7 @@ mod tests {
             id: Uuid::new_v4().to_string(),
             name: "Brand".into(),
             revision: 4,
+            ..Default::default()
         };
         let doc = Document::new("Brand");
         let first = Pending::new(&head, 2, &doc);

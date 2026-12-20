@@ -150,7 +150,7 @@ impl Svg<'_> {
                 .unwrap();
             }
             match &n.kind {
-                Kind::Image { data_uri } => write!(
+                Kind::Image { data_uri, .. } => write!(
                     out,
                     r#"<image width="{w}" height="{h}" href="{}" preserveAspectRatio="none"/>"#,
                     escape(data_uri)

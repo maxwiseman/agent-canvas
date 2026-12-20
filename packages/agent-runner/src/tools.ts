@@ -7,7 +7,7 @@ import { bounds, design, edits, id, lesson, pathEdit, rule } from "./schema";
 
 const descriptions = {
 	preview_artwork:
-		"See the actual rendered artwork in the next model step. Pass page, product, frame, group, linked instance, vector, text or placed image IDs. Optional crop in design pixels relative to the top left of the full preview. Garments show flat print artwork.",
+		"See the actual rendered artwork in the next model step. Pass page, product, frame, group, linked instance, vector, text or placed image IDs. Select a PDF cover without cropping to read the whole attached PDF. Optional crop in design pixels relative to the top left of the full preview. Garments show flat print artwork.",
 	inspect_vector:
 		"Read up to 64 exact path points, incoming and outgoing Bézier control points and segment commands, in layer-local px. Page with offset.",
 	edit_vector:

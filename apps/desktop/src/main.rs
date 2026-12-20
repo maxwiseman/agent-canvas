@@ -12,6 +12,7 @@ mod header;
 mod import;
 mod inspector;
 mod layers;
+mod library;
 mod logos;
 mod output;
 const FAMILIES: (&str, &str) = ("system-ui, Inter", "ui-monospace");
@@ -40,6 +41,9 @@ fn view(s: &Studio, cx: &mut Cx<Studio>) -> El {
     let mut t = Theme::new(cx.system_dark());
     t.motion = !cx.is_reduced_motion() && s.cloud.visible_window();
     let m = Metrics::new(cx.window_size(), s.layers, s.inspector);
+    if s.library.visible {
+        return library::view(s, t, cx, m.window);
+    }
     let header = header::header(s, t, m, cx.chrome_insets());
     let content = if let Some(id) = s.active {
         agents::panel(
@@ -133,6 +137,10 @@ fn main() {
                 });
             }),
             ("agent", |s| demo_bot(s, false)),
+            ("library", |s| library::demo(s, None)),
+            ("library-empty", library::empty),
+            ("library-new", |s| library::demo(s, Some(false))),
+            ("library-brand", |s| library::demo(s, Some(true))),
             ("conversation", |s| demo_messages(s, false)),
             ("markdown", |s| {
                 demo_messages(s, false);
@@ -174,6 +182,7 @@ fn main() {
         if !rune::is_headless() {
             s.cloud.initialize(handle.clone());
             s.handle = Some(handle);
+            s.start_library();
         }
         s
     })

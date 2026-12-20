@@ -289,7 +289,8 @@ fn drive(
                 }
                 Some("preview") => {
                     let image = preview(&mut packet, &chunks).ok();
-                    send(&mut pipe, &json!({"image":image}))?;
+                    let pdf = image.as_ref().is_some_and(|s| s.starts_with("JVBERi0"));
+                    send(&mut pipe, &json!({"image":image,"pdf":pdf}))?;
                 }
                 Some("request") => {
                     if !valid_request(&packet["body"], &model) {
@@ -339,7 +340,17 @@ fn preview(packet: &mut Value, chunks: &HashMap<String, String>) -> Result<Strin
         .as_u64()
         .and_then(|n| u32::try_from(n).ok())
         .ok_or(FAILED)?;
-    let crop = serde_json::from_value(packet["view"]["crop"].take()).map_err(|_| FAILED)?;
+    let crop: Option<canvas_core::Rect> =
+        serde_json::from_value(packet["view"]["crop"].take()).map_err(|_| FAILED)?;
+    if crop.is_none()
+        && let Some(canvas_core::Kind::Image { pdf: Some(pdf), .. }) =
+            doc.get(root).map(|l| &l.kind)
+    {
+        return pdf
+            .split_once(',')
+            .map(|(_, data)| data.to_string())
+            .ok_or_else(|| FAILED.to_owned());
+    }
     let svg = canvas_core::export::preview_svg(&doc, root, edge, crop)?;
     crate::preview::png(&svg).map(|pixels| STANDARD.encode(pixels))
 }

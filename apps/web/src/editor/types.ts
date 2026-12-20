@@ -53,7 +53,7 @@ export type Kind =
 	| { type: "instance"; source: number; overrides?: Record<number, string> }
 	| ({ type: "text" } & TextStyle)
 	| { type: "vector"; paths: Contour[] }
-	| { type: "image"; data_uri: string };
+	| { type: "image"; data_uri: string; pdf?: string };
 export type AutoLayout = {
 	flow: "row" | "column" | "grid";
 	gap: number;

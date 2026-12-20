@@ -11,7 +11,10 @@ export type Renderer = (
 	doc: Canvas,
 	view: Preview,
 	edge: number,
-) => Promise<{ data: string; mediaType: "image/png" | "image/jpeg" }>;
+) => Promise<{
+	data: string;
+	mediaType: "image/png" | "image/jpeg" | "application/pdf";
+}>;
 
 export function importingBrand(run: Run) {
 	if (run.phase !== "designer" || run.note !== 0) return false;
@@ -50,6 +53,7 @@ export async function modelInput(
 	const names = new Map(
 		layers(run.draft).map(({ node }) => [node.id, node.name]),
 	);
+	let pdfSize = 0;
 	for (const view of views) {
 		const title = `Layer ${view.id} · ${JSON.stringify(names.get(view.id)?.slice(0, 160))}`;
 		try {
@@ -58,6 +62,19 @@ export async function modelInput(
 				view,
 				views.length === 1 ? 1024 : views.length <= 3 ? 768 : 576,
 			);
+			if (image.mediaType === "application/pdf") {
+				pdfSize += image.data.length;
+				if (pdfSize > 27_962_028 || !image.data.startsWith("JVBERi0"))
+					throw new Error("Invalid PDF");
+				content.push({ type: "text", text: `${title} · full PDF attachment` });
+				content.push({
+					type: "file",
+					mediaType: "application/pdf",
+					filename: `reference-${view.id}.pdf`,
+					data: image.data,
+				});
+				continue;
+			}
 			if (!image.data || image.data.length > 6_000_000)
 				throw new Error("Invalid preview.");
 			content.push({

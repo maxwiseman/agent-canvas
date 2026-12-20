@@ -22,6 +22,7 @@ export function inspect(
 				id: n.id,
 				name: n.name.slice(0, 120),
 				type: n.kind.type,
+				attachment: n.kind.pdf ? "PDF" : undefined,
 				page,
 				stroke: n.stroke,
 				gradient: n.gradient,

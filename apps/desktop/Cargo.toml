@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 canvas-core = { path = "../../packages/canvas-core" }
 canvas-cloud = { path = "../../packages/canvas-cloud" }
 jsonwebtoken = {version = "10", default-features=false,features=["rust_crypto"]}

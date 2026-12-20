@@ -121,6 +121,9 @@ pub enum Kind {
     Text(Typography),
     Image {
         data_uri: Arc<str>,
+        /// Optional original document for a placed PDF. data_uri is the cover.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pdf: Option<Arc<str>>,
     },
 }
 
@@ -702,8 +705,11 @@ impl Document {
                 {
                     return Err("Invalid polygon.".into());
                 }
-                Kind::Image { data_uri } if !valid_image_data(data_uri) => {
-                    return Err("Invalid embedded image.".into());
+                Kind::Image { data_uri, pdf }
+                    if !valid_image_data(data_uri)
+                        || pdf.as_deref().is_some_and(|uri| !valid_pdf(uri)) =>
+                {
+                    return Err("Invalid embedded image or PDF.".into());
                 }
                 Kind::Vector { paths }
                     if paths.is_empty()
@@ -748,6 +754,27 @@ impl Document {
         }
         Ok(())
     }
+}
+
+pub const MAX_PDF_BYTES: usize = 20 * 1024 * 1024;
+fn valid_pdf(data: &str) -> bool {
+    let Some(data) = data.strip_prefix("data:application/pdf;base64,") else {
+        return false;
+    };
+    #[cfg(all(feature = "cloud", any(target_arch = "wasm32", target_os = "ios")))]
+    if let Some(hashes) = data.strip_prefix('~') {
+        return hashes.split('.').count() <= 14
+            && hashes.split('.').all(|h| {
+                h.len() == 64
+                    && h.bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            });
+    }
+    data.len() <= MAX_PDF_BYTES.div_ceil(3) * 4
+        && data.starts_with("JVBERi0")
+        && data
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'+' | b'='))
 }
 
 pub fn valid_image_data(data: &str) -> bool {

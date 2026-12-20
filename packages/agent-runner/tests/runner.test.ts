@@ -396,3 +396,39 @@ test("brand onboarding sends every asset, records the guide and keeps logo varia
 	).rejects.toThrow("brand reference");
 	expect(doc.design_md).toBe("");
 });
+test("brand PDFs use file parts without putting base64 in messages or saved steps", async () => {
+	const data = readFileSync(
+		new URL("../../../apps/web/tests/fixtures/brand.pdf", import.meta.url),
+	).toString("base64");
+	const asset = {
+		name: "Guide",
+		width: 500,
+		height: 280,
+		data_uri: `data:image/png;base64,~${"a".repeat(64)}`,
+		pdf: `data:application/pdf;base64,~${"b".repeat(64)}`,
+	};
+	const doc = canvas(null, {
+		type: "brand",
+		assets: [asset],
+		name: "Onda",
+	}).document;
+	const start = startRun(doc, doc.agents[0].id, 0, false);
+	let received:
+		| { mediaType: string; data: { data: string }; filename: string }
+		| undefined;
+	const result = await step(
+		start,
+		[call("write_guide", { guide: "## Voice" })],
+		undefined,
+		async () => ({ data, mediaType: "application/pdf" }),
+		(request) => {
+			received = request.prompt
+				.find((m) => m.role === "user")
+				.content.find((p) => p.type === "file");
+		},
+	);
+	expect(received.mediaType).toBe("application/pdf");
+	expect(received.data.data).toBe(data);
+	expect(received.filename).toEndWith(".pdf");
+	expect(JSON.stringify(result)).not.toContain(data);
+});

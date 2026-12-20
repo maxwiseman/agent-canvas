@@ -127,11 +127,13 @@ export class Media {
 	async pack(uri: string) {
 		const [header, bytes] = uri.split(",");
 		if (
-			!/^data:image\/(png|webp|jpeg);base64$/.test(header) ||
+			!/^data:(?:image\/(?:png|webp|jpeg)|application\/pdf);base64$/.test(
+				header,
+			) ||
 			!bytes ||
 			!/^[A-Za-z0-9+/]+=*$/.test(bytes)
 		)
-			throw new Error("Choose a PNG, JPEG or WebP image.");
+			throw new Error("Choose a PNG, JPEG, WebP or PDF file.");
 		const refs: string[] = [];
 		for (let start = 0; start < bytes.length; start += chunkSize) {
 			const part = bytes.slice(start, start + chunkSize);
@@ -155,14 +157,17 @@ export class Media {
 					"Choose a downloaded .canvas file with embedded images.",
 				);
 			item.data_uri = await this.pack(item.data_uri);
+			if (item.pdf) item.pdf = await this.pack(item.pdf);
 		}
 		return next;
 	}
 	async unpack(doc: CanvasDoc) {
 		await this.preload(doc);
 		const next = structuredClone(doc);
-		for (const item of images(next))
+		for (const item of images(next)) {
 			item.data_uri = await this.restore(item.data_uri);
+			if (item.pdf) item.pdf = await this.restore(item.pdf);
+		}
 		return next;
 	}
 	async download(doc: CanvasDoc) {

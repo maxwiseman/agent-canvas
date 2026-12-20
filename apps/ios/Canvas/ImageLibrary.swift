@@ -44,7 +44,10 @@ enum CanvasFiles {
   private static func references(_ document: Payload) -> Set<String> {
     var result = Set<String>()
     func visit(_ layer: Payload) {
-      if layer.kind == "image" { result.insert(layer["kind"]["data_uri"].text) }
+      if layer.kind == "image" {
+        result.insert(layer["kind"]["data_uri"].text)
+        if layer["kind"]["pdf"].exists { result.insert(layer["kind"]["pdf"].text) }
+      }
       for child in layer.children { visit(child) }
     }
     for page in document.pages { visit(page) }
@@ -96,7 +99,8 @@ enum CanvasFiles {
 
   func load(document: Payload, client: CanvasClient?) async throws -> Bool {
     var changed = false
-    for key in Self.references(document) where images[key] == nil {
+    for key in Self.references(document)
+    where images[key] == nil && !key.hasPrefix("data:application/pdf;") {
       let uri = try await restore(key, client: client)
       guard let data = Data(base64Encoded: String(uri.drop(while: { $0 != "," }).dropFirst()))
       else { throw CanvasIssue("Invalid image data.") }
@@ -106,14 +110,21 @@ enum CanvasFiles {
     return changed
   }
 
-  private func store(_ uri: String, client: CanvasClient?) async throws -> String {
+  func store(_ uri: String, client: CanvasClient?) async throws -> String {
     let pieces = uri.split(separator: ",", maxSplits: 1)
     guard pieces.count == 2,
-      ["data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64"].contains(
+      [
+        "data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64",
+        "data:application/pdf;base64",
+      ].contains(
         String(pieces[0])),
       let decoded = Data(base64Encoded: String(pieces[1]))
     else { throw CanvasIssue("Choose a project with embedded images.") }
-    let image = try Self.decode(decoded)
+    let isPdf = uri.hasPrefix("data:application/pdf;")
+    if isPdf && (!decoded.starts(with: Data("%PDF-".utf8)) || decoded.count > 20 * 1024 * 1024) {
+      throw CanvasIssue("Choose a PDF under 20 MB.")
+    }
+    let image = isPdf ? nil : try Self.decode(decoded)
     let bytes = Data(pieces[1].utf8)
     var refs = [String]()
     for start in stride(from: 0, to: bytes.count, by: Self.chunkSize) {
@@ -158,6 +169,7 @@ enum CanvasFiles {
       if node.kind == "image", let new = map[node["kind"]["data_uri"].text] {
         var kind = node["kind"].fields
         kind["data_uri"] = new
+        if let pdf = map[node["kind"]["pdf"].text] { kind["pdf"] = pdf }
         values["kind"] = kind
       }
       if node["children"].exists { values["children"] = node.children.map(layer) }

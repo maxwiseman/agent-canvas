@@ -435,10 +435,12 @@ pub fn execute(input: &[u8]) -> Result<Value, String> {
             let mut assets = Vec::new();
             for page in &doc.pages {
                 page.visit(&mut |node| {
-                    if let Kind::Image { data_uri } = &node.kind
-                        && let Some((_, parts)) = data_uri.split_once(",~")
-                    {
-                        assets.extend(parts.split('.').map(str::to_owned));
+                    if let Kind::Image { data_uri, pdf } = &node.kind {
+                        for uri in std::iter::once(data_uri).chain(pdf.iter()) {
+                            if let Some((_, parts)) = uri.split_once(",~") {
+                                assets.extend(parts.split('.').map(str::to_owned));
+                            }
+                        }
                     }
                 });
             }

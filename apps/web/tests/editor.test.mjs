@@ -7,9 +7,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { Editor } from "../src/editor/editor";
 import { bind, diff } from "../src/editor/engine";
+import { Media } from "../src/editor/io";
 import { Markdown } from "../src/editor/markdown";
 import { idleMs, StreamText } from "../src/editor/room";
-import { renderArtwork } from "../src/server/render";
+import { renderArtwork, resolvePdf } from "../src/server/render";
 
 const module = new WebAssembly.Module(
 	readFileSync(new URL("../public/canvas.wasm", import.meta.url)),
@@ -379,4 +380,38 @@ test("chat renders streamed markdown as inert, accessible elements", () => {
 		expect(output).toContain(item);
 	for (const item of ["<script>", "<img", "/track", "javascript:"])
 		expect(output).not.toContain(item);
+});
+test("PDF cover art stays separate from the original, which round trips through chunks", async () => {
+	const e = client();
+	const pdf = readFileSync(
+		new URL("./fixtures/brand.pdf", import.meta.url),
+	).toString("base64");
+	const data = `data:application/pdf;base64,${pdf}`;
+	const doc = e.engine(null, {
+		type: "brand",
+		name: "Onda",
+		assets: [
+			{
+				name: "Reference",
+				width: 500,
+				height: 280,
+				data_uri: "data:image/png;base64,AAAA",
+				pdf: data,
+			},
+		],
+	}).document;
+	const media = new Media(false);
+	const packed = await media.compact(doc);
+	const ref = packed.pages[0].children[0].kind.pdf;
+	const hash = createHash("sha256").update(pdf).digest("hex");
+	expect(ref).toContain(hash);
+	expect(e.engine(packed, { type: "validate" }).assets).toContain(hash);
+	expect(
+		e.engine(packed, { type: "preview", root: 1, edge: 256 }).svg,
+	).not.toContain(hash);
+	expect(await media.unpack(packed)).toEqual(doc);
+	expect(await resolvePdf(ref, async () => pdf)).toEqual(pdf);
+	await expect(resolvePdf(ref, async () => "bad")).rejects.toThrow(
+		"Incomplete PDF",
+	);
 });

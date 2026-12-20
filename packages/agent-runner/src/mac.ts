@@ -71,7 +71,10 @@ async function main() {
 				const result = await receive();
 				if (typeof result.image !== "string")
 					throw new Error("Missing preview.");
-				return { data: result.image, mediaType: "image/png" };
+				return {
+					data: result.image,
+					mediaType: result.pdf === true ? "application/pdf" : "image/png",
+				};
 			},
 		});
 		send({ type: "checkpoint", state: run });

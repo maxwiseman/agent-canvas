@@ -387,6 +387,7 @@ mod production_test {
             id: Uuid::new_v4().to_string(),
             name: doc.name.clone(),
             revision: 0,
+            ..Default::default()
         };
         let create = Pending::new(&head, 0, &doc);
         let (head, assets) = session.save(&create, HashSet::new(), None).unwrap();

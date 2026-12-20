@@ -35,6 +35,7 @@ pub struct Bot {
 }
 
 pub struct Studio {
+    pub library: crate::library::Library,
     pub editor: Editor,
     pub cloud: crate::cloud::Cloud,
     pub handle: Option<rune::AppHandle<Studio>>,
@@ -111,6 +112,7 @@ impl Studio {
             .map(|n| n.id)
             .collect();
         Self {
+            library: Default::default(),
             cloud: Default::default(),
             editor: Editor::new(doc),
             handle: None,

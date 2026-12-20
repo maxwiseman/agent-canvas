@@ -10,6 +10,7 @@ use rune::{App, Key, KeyEvent, MenuItem, PointerPress, PopupItem, PopupMenu, Tex
 pub enum Command {
     Settings,
     Cloud,
+    Library,
     New,
     Open,
     Example,
@@ -72,7 +73,8 @@ impl Command {
         match self {
             Settings => "Settings…",
             Cloud => "Cloud Projects…",
-            New => "New Canvas",
+            Library => "Projects",
+            New => "New Project…",
             Open => "Open…",
             Example => "Open Example",
             Save => "Save",
@@ -131,6 +133,7 @@ impl Command {
     fn shortcut(self) -> Option<rune::Shortcut> {
         match self {
             Settings => "mod+,",
+            Library => "mod+shift+o",
             New => "mod+n",
             Open => "mod+o",
             Save => "mod+s",
@@ -172,6 +175,10 @@ impl Command {
         .ok()
     }
     fn available(self, s: &Studio) -> bool {
+        if s.library.visible {
+            return matches!(self, New | Cloud | Open | Example | Settings)
+                && !s.library.has_dialog();
+        }
         let scene = s.scene();
         let has = scene.primary().is_some();
         let editable = scene.editable();
@@ -244,7 +251,7 @@ impl Command {
 }
 
 const FILE: &[Command] = &[
-    New, Open, Cloud, Example, Save, SaveAs, Place, Export, NewAgent, CloseTab,
+    Library, New, Open, Cloud, Example, Save, SaveAs, Place, Export, NewAgent, CloseTab,
 ];
 const LAYER: &[Command] = &[
     Rename, Duplicate, Group, Ungroup, Frame, AutoLayout, Outline, Component, Instance, Detach,
@@ -306,7 +313,7 @@ impl Studio {
     pub fn file_menu(&self, tx: &mut Tx) {
         self.menu(
             &[
-                &[New, Open, Cloud, Example],
+                &[Library, New, Open, Cloud, Example],
                 &[Save, SaveAs, RenameDocument],
                 &[Place, Export],
                 &[Guide, Checks, Shortcuts],
@@ -427,6 +434,7 @@ impl Studio {
         match cmd {
             Settings => self.settings(tx),
             Cloud => self.open_cloud(tx),
+            Library => self.request(Request::Library, tx),
             New => self.request(Request::New, tx),
             Open => self.request(Request::Open, tx),
             Example => self.request(Request::Example, tx),
@@ -586,6 +594,10 @@ impl Studio {
             self.cloud.dismiss();
             return;
         }
+        if self.library.visible {
+            self.library.dismiss();
+            return;
+        }
         if self.logo.take().is_some() || self.exception.take().is_some() {
             return;
         }
@@ -611,7 +623,8 @@ impl Studio {
                 tx.blur();
                 return true;
             }
-            if self.cloud.visible
+            if self.library.visible
+                || self.cloud.visible
                 || self.logo.is_some()
                 || self.exception.is_some()
                 || self.error.is_some()
@@ -651,7 +664,8 @@ impl Studio {
                 ',' => self.run(Settings, tx),
                 's' => self.run(if e.mods.shift { SaveAs } else { Save }, tx),
                 'n' => self.run(New, tx),
-                'o' => self.run(Open, tx),
+                'o' => self.run(if e.mods.shift { Library } else { Open }, tx),
+                'f' if self.library.visible => tx.focus_when_shown("project-search", false),
                 't' => self.run(NewAgent, tx),
                 'w' => self.run(CloseTab, tx),
                 '1'..='9' => {
@@ -674,7 +688,8 @@ impl Studio {
         false
     }
     pub fn key(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.cloud.visible
+        if self.library.visible
+            || self.cloud.visible
             || self.logo.is_some()
             || self.exception.is_some()
             || tx.text_focused()

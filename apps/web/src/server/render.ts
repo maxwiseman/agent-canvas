@@ -92,3 +92,29 @@ export async function renderArtwork(
 		.jpeg({ quality: 91, chromaSubsampling: "4:4:4" })
 		.toBuffer();
 }
+export async function resolvePdf(uri: string, load: FetchPart) {
+	const prefix = "data:application/pdf;base64,";
+	if (!uri.startsWith(prefix)) throw new Error("Expected a PDF.");
+	const raw = uri.slice(prefix.length);
+	let data = raw;
+	if (raw.startsWith("~")) {
+		const hashes = raw.slice(1).split(".");
+		if (hashes.length > 14) throw new Error("PDF is too large.");
+		const parts: string[] = [];
+		for (const hash of hashes) {
+			if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid attachment.");
+			const part = await load(hash);
+			if (createHash("sha256").update(part).digest("hex") !== hash)
+				throw new Error("Incomplete PDF.");
+			parts.push(part);
+		}
+		data = parts.join("");
+	}
+	if (
+		!data.startsWith("JVBERi0") ||
+		data.length > 27_962_028 ||
+		!/^[A-Za-z0-9+/]+=*$/.test(data)
+	)
+		throw new Error("Invalid PDF.");
+	return data;
+}

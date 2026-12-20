@@ -26,6 +26,13 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
         .gap(5.)
         .window_drag()
         .child(
+            TAB.square(
+                t.button("projects-home", "Projects   ⇧⌘O", &i::HOME),
+                TAB_SIDE,
+            )
+            .on_press(|s: &mut Studio, tx: &mut Tx| s.run(Command::Library, tx)),
+        )
+        .child(
             TAB.square(el(), TAB_SIDE)
                 .key("canvas-tab")
                 .role("tab")
@@ -43,7 +50,7 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
                 .on_press(|s: &mut Studio, tx: &mut Tx| s.set_tab(None, tx))
                 .child(icon(&i::CANVAS, 18.).color(t.text)),
         );
-    let room = (width - if width > 920. { 590. } else { 538. }).max(112.);
+    let room = (width - if width > 920. { 627. } else { 575. }).max(112.);
     let max = (room / 100.).floor() as usize;
     let tab_width = (room / s.bots.len().clamp(1, max) as f32 - 5.).clamp(94., 158.);
     let first = s

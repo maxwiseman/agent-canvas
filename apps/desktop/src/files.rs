@@ -8,6 +8,7 @@ use std::io::Cursor;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
     New,
+    Library,
     Example,
     Open,
     Close,
@@ -23,7 +24,7 @@ pub enum Format {
     Pdf,
 }
 
-fn decode(data: &[u8]) -> Result<Pixels, String> {
+pub(crate) fn decode(data: &[u8]) -> Result<Pixels, String> {
     let mut reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -45,7 +46,7 @@ pub(crate) fn images(doc: &Document, cache: &Images) -> Result<Images, String> {
     let mut error = None;
     for page in &doc.pages {
         page.visit(&mut |n| {
-            if let Kind::Image { data_uri } = &n.kind
+            if let Kind::Image { data_uri, .. } = &n.kind
                 && error.is_none()
             {
                 if let Some(pixels) = cache.get(&n.id) {
@@ -181,6 +182,16 @@ impl Studio {
         let pixels = images(&doc, &Images::new())?;
         let mut next = Studio::new(doc);
         next.images = pixels;
+        next.bots = next
+            .doc()
+            .agents
+            .iter()
+            .take(4)
+            .map(|profile| crate::state::Bot {
+                id: profile.id,
+                brief: rune::TextEdit::new(""),
+            })
+            .collect();
         next.cloud = std::mem::take(&mut self.cloud);
         next.cloud.detach();
         next.handle = self.handle.take();
@@ -190,8 +201,10 @@ impl Studio {
         next.snap = self.snap;
         next.stage = self.stage;
         next.file = file;
+        next.library.store = self.library.store.clone();
         next.exporting = self.exporting;
         *self = next;
+        self.remember_file();
         tx.set_title(&self.doc().name);
         tx.blur();
         tx.instant();
@@ -207,10 +220,14 @@ impl Studio {
             self.resume_local();
         }
     }
-    fn save_path(&mut self, path: PathBuf) -> Result<(), String> {
+    pub(crate) fn save_path(&mut self, path: PathBuf) -> Result<(), String> {
         let data = self.doc().to_bytes()?;
         write_file(&path, &data)?;
+        let changed = self.file.as_ref() != Some(&path);
         self.file = Some(path);
+        if changed {
+            self.remember_file();
+        }
         self.editor.mark_saved();
         Ok(())
     }
@@ -310,16 +327,10 @@ impl Studio {
     pub fn fulfill(&mut self, request: Request, tx: &mut Tx) {
         self.confirm = None;
         match request {
-            Request::New | Request::Example => {
-                let doc = if request == Request::New {
-                    Document::new("Untitled")
-                } else {
-                    canvas_core::example::festival()
-                };
-                if let Err(e) = self.replace_document(doc, None, tx) {
+            Request::New | Request::Library => self.enter_library(request == Request::New, tx),
+            Request::Example => {
+                if let Err(e) = self.replace_document(canvas_core::example::festival(), None, tx) {
                     self.error = Some(e);
-                } else if request == Request::New && self.cloud.authenticated() {
-                    self.save_to_cloud();
                 }
             }
             Request::Open => {
@@ -410,6 +421,10 @@ impl Studio {
         });
     }
     pub fn drop_files(&mut self, files: &[PathBuf], tx: &mut Tx) {
+        if self.library.visible && self.library.accepts_images() {
+            self.pick_brand_files(files);
+            return;
+        }
         if files.len() == 1
             && files[0]
                 .extension()
@@ -417,7 +432,12 @@ impl Studio {
         {
             self.open_or_confirm(files[0].clone(), tx);
         } else {
-            self.import_files(files, self.pointer);
+            if self.library.visible {
+                self.begin_brand();
+                self.pick_brand_files(files);
+            } else {
+                self.import_files(files, self.pointer);
+            }
         }
     }
     pub(crate) fn import_files(&mut self, files: &[PathBuf], at: Option<Point>) {
@@ -430,20 +450,7 @@ impl Studio {
                 if total > MAX_DOCUMENT_BYTES * 3 / 4 {
                     return Err("Place fewer or smaller files at once.".into());
                 }
-                if path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
-                {
-                    return crate::import::svg(&bytes);
-                }
-                let (w, h) = decode(&bytes)?.size();
-                let mime = match image::guess_format(&bytes).map_err(|e| e.to_string())? {
-                    image::ImageFormat::Png => "png",
-                    image::ImageFormat::Jpeg => "jpeg",
-                    image::ImageFormat::WebP => "webp",
-                    _ => return Err("Use PNG, JPEG, WebP or SVG.".into()),
-                };
-                Ok(crate::import::bitmap(&bytes, mime, w, h))
+                source(path, &bytes)
             });
             match result {
                 Ok(n) => layers
@@ -497,4 +504,20 @@ impl Studio {
         });
         self.reveal();
     }
+}
+pub(crate) fn source(path: &Path, bytes: &[u8]) -> Result<Layer, String> {
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+    {
+        return crate::import::svg(bytes);
+    }
+    let (w, h) = decode(bytes)?.size();
+    let mime = match image::guess_format(bytes).map_err(|e| e.to_string())? {
+        image::ImageFormat::Png => "png",
+        image::ImageFormat::Jpeg => "jpeg",
+        image::ImageFormat::WebP => "webp",
+        _ => return Err("Use PNG, JPEG, WebP or SVG.".into()),
+    };
+    Ok(crate::import::bitmap(bytes, mime, w, h))
 }

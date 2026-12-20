@@ -116,14 +116,22 @@ impl Studio {
                         .child(
                             t.action(
                                 "cloud-manage",
-                                if cloud.session.is_some() {
+                                if cloud.session.is_some() && self.library.visible {
+                                    "Sign out"
+                                } else if cloud.session.is_some() {
                                     "Projects"
                                 } else {
                                     "Sign in"
                                 },
                                 false,
                             )
-                            .on_press(Studio::open_cloud),
+                            .on_press(|s: &mut Studio, tx: &mut Tx| {
+                                if s.library.visible && s.cloud.session.is_some() {
+                                    s.sign_out();
+                                } else {
+                                    s.open_cloud(tx);
+                                }
+                            }),
                         ),
                 )
                 .child(t.rule())
@@ -186,7 +194,7 @@ impl Studio {
                         );
                     }
                 }
-            } else {
+            } else if !self.library.visible {
                 body=body.child(t.caption("Save this canvas to sync edits, chat, comments and brand assets. Choose where each agent runs from its model menu.").wrap().w_full())
                     .child(t.action("save-cloud","Save to Cloud",true).w_full().disabled(busy).on_press(Studio::save_to_cloud));
             }

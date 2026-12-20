@@ -1,6 +1,7 @@
 //! Project sync is revision driven. Jobs use immutable snapshots and one writer
 //! per open document. A late response never overwrites a different document.
 mod chatgpt;
+mod library;
 mod live;
 pub use live::Progress;
 mod local;
@@ -22,6 +23,7 @@ use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Job {
+    Initialize,
     Restore,
     SignIn,
     SignOut,
@@ -188,7 +190,8 @@ impl Cloud {
     pub fn detach(&mut self) {
         self.serial += 1;
         self.link = None;
-        self.busy = None;
+        // Startup account discovery belongs to the app and can finish after File > Open.
+        self.busy = self.busy.filter(|job| *job == Job::Initialize);
         self.queue.clear();
         self.live.detach();
         self.runs.clear();
@@ -230,12 +233,12 @@ impl Cloud {
                     worker.update(|s: &mut Studio, tx: &mut Tx| s.pump(tx));
                 }
             });
-        self.busy = Some(Job::Restore);
+        self.busy = Some(Job::Initialize);
         let _ = rune::task::spawn("Restore accounts", move || {
             let login = network::restore(secrets::Access::Silent);
             let chat = chatgpt::restore(secrets::Access::Silent);
             handle.update(move |s: &mut Studio, _: &mut Tx| {
-                if s.cloud.busy != Some(Job::Restore) {
+                if s.cloud.busy != Some(Job::Initialize) {
                     return;
                 }
                 s.cloud.busy = None;
@@ -247,10 +250,13 @@ impl Cloud {
                     Ok(profile) => s.cloud.chat = profile,
                     Err(_) => s.cloud.chat.locked = true,
                 }
+                if s.library.visible {
+                    s.refresh_cloud_cards();
+                }
                 if s.cloud.chat.connected() {
                     s.refresh_models();
                     s.resume_local();
-                } else if s.cloud.session.is_some() && s.cloud.visible {
+                } else if s.cloud.session.is_some() && s.cloud.visible && !s.library.visible {
                     s.list_projects();
                 }
             });
@@ -429,6 +435,9 @@ impl Studio {
                 move |s, res, _| {
                     match res {
                         Ok((head, assets)) => {
+                            if s.cloud.link.as_ref().is_some_and(|l| l.head.revision == 0) {
+                                s.record_cloud_open(head.id.clone());
+                            }
                             s.cloud.remember_head(head.clone());
                             let Some(link) = &mut s.cloud.link else {
                                 return;
@@ -546,7 +555,11 @@ impl Studio {
         self.cloud.settings = false;
         tx.blur();
         if self.cloud.session.is_some() {
-            self.list_projects();
+            if self.library.visible {
+                self.cloud.settings = true;
+            } else {
+                self.list_projects();
+            }
         } else {
             tx.focus_when_shown("cloud-email", false);
         }
@@ -589,6 +602,11 @@ impl Studio {
             self.cloud.error = warning;
         }
         self.cloud.session = Some(session);
+        if self.library.visible {
+            self.cloud.dismiss();
+            self.refresh_cloud_cards();
+            return;
+        }
         if let Some(l) = &mut self.cloud.link
             && !l.conflict
         {
@@ -653,6 +671,7 @@ impl Studio {
             |s, res, _| {
                 s.cloud.session = None;
                 s.cloud.projects.clear();
+                s.library.clear_cloud();
                 s.cloud.detach();
                 s.cloud.visible = true;
                 s.cloud.error = res.err();
@@ -679,13 +698,14 @@ impl Studio {
         }
     }
     pub fn save_to_cloud(&mut self) {
-        if !self.cloud.authenticated() || self.cloud.busy.is_some() {
+        if self.library.visible || !self.cloud.authenticated() || self.cloud.busy.is_some() {
             return;
         }
         let head = Head {
             id: Uuid::new_v4().to_string(),
             name: self.doc().name.clone(),
             revision: 0,
+            ..Default::default()
         };
         self.cloud.live.detach();
         self.cloud.runs.clear();
@@ -716,7 +736,7 @@ impl Studio {
             return;
         }
         let at = self.editor.revision();
-        self.cloud.visible = true;
+        self.cloud.visible = !self.library.visible;
         let owner = session.email.clone();
         self.job(
             Job::Open,
@@ -727,6 +747,7 @@ impl Studio {
                         s.error = Some(e);
                         return;
                     }
+                    s.record_cloud_open(data.head.id.clone());
                     s.cloud.link = Some(Link::new(
                         owner,
                         data.head,
@@ -735,13 +756,6 @@ impl Studio {
                         data.assets,
                     ));
                     s.resume_local();
-                    let agents: Vec<_> = s.doc().agents.iter().map(|a| a.id).collect();
-                    for id in agents.into_iter().take(4) {
-                        s.bots.push(crate::state::Bot {
-                            id,
-                            brief: TextEdit::new(""),
-                        });
-                    }
                 }
                 Ok(_) => {
                     s.cloud.error =
@@ -867,7 +881,7 @@ impl Studio {
         self.cloud.queue.push_back(prompt);
         self.cloud.wake(30);
     }
-    pub(super) fn resume_local(&mut self) {
+    pub(crate) fn resume_local(&mut self) {
         let Some(auth) = self.cloud.chat.authorization() else {
             return;
         };

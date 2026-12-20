@@ -11,6 +11,8 @@ pub const SETUP: &str = "Brand assets · Guide setup";
 pub struct Asset {
     pub name: String,
     pub data_uri: Arc<str>,
+    #[serde(default)]
+    pub pdf: Option<Arc<str>>,
     pub width: u32,
     pub height: u32,
     #[serde(default)]
@@ -31,12 +33,44 @@ fn short(value: &str, default: &str) -> String {
 }
 
 pub fn project(name: &str, assets: Vec<Asset>, brief: &str) -> Result<Document, String> {
+    let mut layers = Vec::with_capacity(assets.len());
+    for asset in assets {
+        if asset.width == 0
+            || asset.height == 0
+            || u64::from(asset.width) * u64::from(asset.height) > 64_000_000
+        {
+            return Err("Choose an image of up to 64 megapixels.".into());
+        }
+        let image = Layer::new(
+            Kind::Image {
+                data_uri: asset.data_uri,
+                pdf: asset.pdf,
+            },
+            Rect::new(0., 0., asset.width as f32, asset.height as f32),
+        )
+        .named(asset.name);
+        layers.push((image, asset.logo));
+    }
+    from_layers(name, layers, brief)
+}
+
+pub fn from_layers(
+    name: &str,
+    assets: Vec<(Layer, bool)>,
+    brief: &str,
+) -> Result<Document, String> {
+    fn assign(doc: &mut Document, layer: &mut Layer) {
+        layer.id = doc.reserve_id();
+        for child in &mut layer.children {
+            assign(doc, child)
+        }
+    }
     let name = name.trim();
     if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
         return Err("Choose a short project name.".into());
     }
     if assets.is_empty() || assets.len() > 8 {
-        return Err("Choose one to eight brand images.".into());
+        return Err("Choose one to eight brand assets.".into());
     }
     if brief.chars().count() > 6000 {
         return Err("Keep the brand brief under 6,000 characters.".into());
@@ -44,17 +78,11 @@ pub fn project(name: &str, assets: Vec<Asset>, brief: &str) -> Result<Document, 
     let mut doc = Document::new(name);
     doc.pages[0].name = "Brand assets".into();
     let columns = if assets.len() <= 4 { 2 } else { 3 };
-    for (i, asset) in assets.into_iter().enumerate() {
-        if asset.width == 0
-            || asset.height == 0
-            || u64::from(asset.width) * u64::from(asset.height) > 64_000_000
-        {
-            return Err("Choose an image of up to 64 megapixels.".into());
-        }
-        let scale = 448. / asset.width.max(asset.height) as f32;
+    for (i, (mut image, logo)) in assets.into_iter().enumerate() {
+        let scale = 448. / image.bounds.w.max(image.bounds.h);
         let (w, h) = (
-            (asset.width as f32 * scale).max(1.),
-            (asset.height as f32 * scale).max(1.),
+            (image.bounds.w * scale).max(1.),
+            (image.bounds.h * scale).max(1.),
         );
         let bounds = Rect::new(
             (i % columns) as f32 * 512. + (448. - w) / 2.,
@@ -62,16 +90,14 @@ pub fn project(name: &str, assets: Vec<Asset>, brief: &str) -> Result<Document, 
             w,
             h,
         );
-        let label = short(&asset.name, "Reference");
-        let mut image = Layer::new(
-            Kind::Image {
-                data_uri: asset.data_uri,
-            },
-            bounds,
-        )
-        .named(&label);
-        image.id = doc.reserve_id();
-        if asset.logo {
+        if logo && matches!(image.kind, Kind::Image { pdf: Some(_), .. }) {
+            return Err("Use an image or vector as a logo. PDFs are reference documents.".into());
+        }
+        let label = short(&image.name, "Reference");
+        image.name = label.clone();
+        image.resize(bounds, true);
+        assign(&mut doc, &mut image);
+        if logo {
             image.bounds = Rect::new(0., 0., w, h);
             let family = short(name, "Logo");
             let mut variant = label.clone();
@@ -153,6 +179,7 @@ mod tests {
         let logo = Asset {
             name: "Mark".into(),
             data_uri: "data:image/png;base64,AAAA".into(),
+            pdf: None,
             width: 640,
             height: 320,
             logo: true,

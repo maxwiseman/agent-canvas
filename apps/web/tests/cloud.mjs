@@ -576,18 +576,27 @@ async function brandTest(token) {
 	const hash = createHash("sha256").update(bytes).digest("hex");
 	const upload = await request(`/api/assets/${hash}`, "PUT", bytes, token);
 	assert.ok(upload.ok, "upload image");
+	const withPDF = process.argv.includes("--pdf");
+	let pdf;
+	if (withPDF) {
+		const data = readFileSync("tests/fixtures/brand.pdf").toString("base64");
+		const sum = createHash("sha256").update(data).digest("hex");
+		assert.ok((await request(`/api/assets/${sum}`, "PUT", data, token)).ok);
+		pdf = `data:application/pdf;base64,~${sum}`;
+	}
 	const canvas = engine(readFileSync("public/canvas.wasm"));
 	const doc = canvas(null, {
 		type: "brand",
 		name: "Onda",
 		brief:
-			"Describe the shape and its colors for a new designer. Write in English.",
+			"Describe the shape and its colors for a new designer. Preserve any stated minimum clearance, in pixels. Write in English.",
 		assets: [
 			{
 				name: "Mark",
 				width: 500,
 				height: 280,
-				logo: true,
+				logo: !pdf,
+				pdf,
 				data_uri: `data:image/png;base64,~${hash}`,
 			},
 		],
@@ -623,6 +632,11 @@ async function brandTest(token) {
 	).json();
 	const guide = result.document.design_md;
 	assert.ok(guide.length > 150);
+	if (withPDF) {
+		assert.match(guide, /37\s*(?:px|pixel)/i);
+		assert.equal(result.document.pages[0].children[0].kind.pdf, pdf);
+		console.log("PASS native PDF attachment, page two clearance");
+	}
 	assert.ok(/yellow|gold|amber/i.test(guide), "Saw foreground color");
 	assert.ok(/violet|purple|indigo/i.test(guide), "Saw background color");
 	assert.ok(/circle|disc|disk|orb|round/i.test(guide), "Saw mark shape");

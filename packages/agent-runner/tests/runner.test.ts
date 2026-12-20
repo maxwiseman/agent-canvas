@@ -8,7 +8,7 @@ import { advance, startRun } from "../src/runner";
 
 const canvas = engine(
 	readFileSync(
-		new URL("../../../apps/web/src/server/canvas.wasm", import.meta.url),
+		new URL("../../../apps/web/public/canvas.wasm", import.meta.url),
 	),
 );
 const fixture = () =>

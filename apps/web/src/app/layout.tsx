@@ -4,7 +4,7 @@ import "../index.css";
 
 export const metadata: Metadata = {
 	title: "Agent Canvas",
-	description: "Your design projects, synced from Agent Canvas on Mac.",
+	description: "Design with your agents across Mac, iPhone, iPad and the web.",
 	icons: { icon: "/mark.svg" },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

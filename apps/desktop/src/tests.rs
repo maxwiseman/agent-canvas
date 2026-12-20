@@ -220,6 +220,6 @@ fn simple_svg_keeps_curves_and_layers_but_no_external_files() {
     };
     assert!(paths[0].closed);
     assert_ne!(paths[0].vertices[0].at, paths[0].vertices[0].outgoing);
-    let external=crate::import::svg(br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128"><image width="128" height="128" xlink:href="apps/desktop/assets/tee.png"/></svg>"#);
+    let external=crate::import::svg(br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128"><image width="128" height="128" xlink:href="apps/web/public/materials/tee.png"/></svg>"#);
     assert!(external.is_err());
 }

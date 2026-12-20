@@ -27,6 +27,12 @@ A clean render can also be made from the command line. Choose an unused output f
 target/release/agent-canvas --render demo target/poster.png --layer 20 --scale 1
 ```
 
+## Web editor
+
+[Try the public example](https://agent-canvas.maxw.app/demo) or [sign in to your projects](https://agent-canvas.maxw.app/). The example keeps changes in the current tab. Use the title menu to download a portable `.canvas` file before leaving, then **Import** in Projects to make a cloud copy. A new project, an imported file and a personal copy of the example each get their own history.
+
+The browser loads the Rust editing engine in WebAssembly. It supports direct selection and resizing, drawing, text, image import, product frames, logo variants, brand rules, agent tabs and pinned feedback. The inspector and layers appear as sheets on smaller screens. Use the title menu for the guide, exports and keyboard shortcuts. On a cloud project, **Version history** restores a revision as a new edit. The Mac app is required to start a subscription model. A browser can record a note for that model and display its synced result.
+
 ## Agents
 
 The same [AI SDK](https://ai-sdk.dev/) loop in `packages/agent-runner` handles cloud and Mac sessions. Tools operate on editable layers. A trainer can revise the project’s `DESIGN.md`, add a rule, and request a fresh one-shot design. It checks the example and the fresh design separately. A measurable issue must reproduce on the example and pass on the new result to be called verified. After three attempts it keeps the most recent design for review. Qualitative feedback stays available to the next agent. All brand checks are advisory.
@@ -45,10 +51,11 @@ bun run engine:build
 
 The service uses Better Auth and a Neon Postgres database. Each project is private to its owner. Multiple devices belonging to that owner can work on the same project. Cross-account sharing and presence are future work.
 
-- An authenticated project WebSocket carries journal entries, edit receipts, run status and AI SDK chat frames. The Mac disconnects after 60 seconds without local input or on leaving the foreground. An active cloud run continues independently. Reconnect requests missed revisions and resumes visible chat.
+- An authenticated project WebSocket carries journal entries, edit receipts, run status and AI SDK chat frames. An editor disconnects after 60 seconds without local input or on leaving the foreground. An active cloud run continues independently. Reconnect requests missed revisions and resumes visible chat.
 - The server checks the previous value of changed properties. Independent changes can be combined. Concurrent writes to the same property produce a conflict. The editor can keep a copy instead of overwriting work.
 - Project snapshots, chunked image transfers, workflow starts and fallback writes use HTTPS. Mutation IDs deduplicate retries across transports. The database records the latest document and an ordered change journal atomically. Snapshots at creation, every 20 revisions, and on large edits bound the cost of replay.
 - The compact cloud document limit is 3.8 MB. Image data uses owner-scoped, content-addressed 2 MiB chunks. A restored document is limited to 128 MiB.
+
 ## Service setup
 
 Configure `apps/web/.env` locally. Use a dedicated development database and fresh random values. Copy the variable names from `apps/web/.env.schema`. Never commit secrets or copy production credentials into the client.
@@ -73,6 +80,7 @@ Use the migrations, including the notification triggers. Point a Vercel project 
 cargo clippy --workspace --all-targets -- -D warnings
 bun run test:desktop
 bun run test:runner
+bun run test:web
 bun run check-types
 bun run --filter web build
 ```

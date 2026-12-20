@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { createOpenAI } from "@ai-sdk/openai";
-import binary from "../../../apps/web/src/server/canvas.wasm" with {
+import binary from "../../../apps/web/public/canvas.wasm" with {
 	type: "file",
 };
 import { engine } from "./canvas";

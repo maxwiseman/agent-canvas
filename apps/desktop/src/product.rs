@@ -7,9 +7,15 @@ fn garment(product: Product) -> &'static Pixels {
     static TEE: OnceLock<Pixels> = OnceLock::new();
     static HOODIE: OnceLock<Pixels> = OnceLock::new();
     let (asset, png) = if product == Product::Hoodie {
-        (&HOODIE, include_bytes!("../assets/hoodie.png").as_slice())
+        (
+            &HOODIE,
+            include_bytes!("../../web/public/materials/hoodie.png").as_slice(),
+        )
     } else {
-        (&TEE, include_bytes!("../assets/tee.png").as_slice())
+        (
+            &TEE,
+            include_bytes!("../../web/public/materials/tee.png").as_slice(),
+        )
     };
     asset.get_or_init(|| {
         let image = image::load_from_memory(png)

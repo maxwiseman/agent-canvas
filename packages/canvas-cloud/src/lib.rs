@@ -9,17 +9,44 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod changes;
+mod studio;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
-    document: Document,
+    document: Option<Document>,
     action: Action,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
+    New {
+        #[serde(default)]
+        sample: bool,
+    },
+    Studio {
+        page: Id,
+        #[serde(default)]
+        selection: Vec<Id>,
+        commands: Vec<studio::Command>,
+    },
+    Hit {
+        page: Id,
+        point: Point,
+        tolerance: f32,
+        #[serde(default)]
+        deep: bool,
+    },
+    View {
+        page: Id,
+    },
+    Export {
+        page: Id,
+        #[serde(default)]
+        selection: Vec<Id>,
+        scale: f32,
+    },
     Validate,
     Diff {
         updated: Document,
@@ -308,13 +335,48 @@ fn assess(doc: &Document, root: Option<Id>) -> Result<Value, String> {
 }
 
 pub fn execute(input: &[u8]) -> Result<Value, String> {
-    let Request {
-        document: mut doc,
-        action,
-    } = serde_json::from_slice(input).map_err(|e| format!("Invalid canvas input. {e}"))?;
+    let Request { document, action } =
+        serde_json::from_slice(input).map_err(|e| format!("Invalid canvas input. {e}"))?;
+    if let Action::New { sample } = action {
+        let mut doc = if sample {
+            canvas_core::example::festival()
+        } else {
+            Document::new("Untitled")
+        };
+        doc.add_agent("Pip".into(), false, 8);
+        return Ok(json!({"document":doc}));
+    }
+    let mut doc = document.ok_or("Missing canvas.")?;
     doc.validate()?;
     let mut result = json!({});
     match action {
+        Action::New { .. } => unreachable!(),
+        Action::Studio {
+            page,
+            selection,
+            commands,
+        } => return studio::update(doc, page, selection, commands),
+        Action::View { page } => return studio::view(&doc, page),
+        Action::Hit {
+            page,
+            point,
+            tolerance,
+            deep,
+        } => {
+            let root = doc
+                .pages
+                .iter()
+                .find(|p| p.id == page)
+                .ok_or("Unknown page.")?;
+            return Ok(
+                json!({"id":root.hit(point,tolerance,deep),"parent":root.container_at(point,&[])}),
+            );
+        }
+        Action::Export {
+            page,
+            selection,
+            scale,
+        } => return studio::export(doc, page, selection, scale),
         Action::Validate => {
             let mut assets = Vec::new();
             for page in &doc.pages {

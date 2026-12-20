@@ -5,8 +5,8 @@ const nextConfig: NextConfig = {
 	typedRoutes: true,
 	reactCompiler: true,
 	outputFileTracingIncludes: {
-		"/api/**": ["./src/server/canvas.wasm"],
-		"/.well-known/workflow/**": ["./src/server/canvas.wasm"],
+		"/api/**": ["./public/canvas.wasm"],
+		"/.well-known/workflow/**": ["./public/canvas.wasm"],
 	},
 };
 

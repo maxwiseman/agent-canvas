@@ -21,7 +21,7 @@ export {
 let cached: Engine | undefined;
 export const canvas: Engine = (document, action) => {
 	cached ??= engine(
-		readFileSync(join(process.cwd(), "src/server/canvas.wasm")),
+		readFileSync(join(process.cwd(), "public/canvas.wasm")),
 	);
 	try {
 		return cached(document, action);

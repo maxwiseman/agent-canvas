@@ -1,0 +1,220 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { Editor } from "../src/editor/editor";
+import { bind, diff } from "../src/editor/engine";
+import { idleMs, StreamText } from "../src/editor/room";
+
+const module = new WebAssembly.Module(
+	readFileSync(new URL("../public/canvas.wasm", import.meta.url)),
+);
+
+function client() {
+	const engine = bind(module);
+	const doc = engine(null, { type: "new", sample: true }).document;
+	return new Editor(engine, doc);
+}
+test("sample joins the browser scene, pin moves with its layer and stays out of SVG", () => {
+	const e = client();
+	expect(e.doc.pages.length).toBe(3);
+	const agent = e.doc.agents[0].id;
+	const point = { x: 207, y: 460 };
+	expect(e.hit(point, 0).id).toBe(21);
+	e.prompt(agent, "Leave breathing room", point, false);
+	expect(e.snapshot().view.pins[0].point.x).toBeCloseTo(point.x, 2);
+	e.select(21);
+	e.edit({ op: "translate", by: { x: 18, y: 7 } });
+	expect(e.snapshot().view.pins[0].point.x).toBeCloseTo(point.x + 18, 2);
+	const output = e.engine(e.doc, {
+		type: "export",
+		page: 1,
+		selection: [20],
+		scale: 1,
+	});
+	expect(output.svg).toContain("<path");
+	expect(output.svg).not.toContain("Leave breathing room");
+	expect(output.size).toEqual({ x: 720, y: 1020 });
+});
+test("undo keeps an agent's independent edit and refuses overlapping reversions", () => {
+	const e = client();
+	const name = e.primary.name;
+	e.set(20, "name", "My poster");
+	const remote = structuredClone(e.doc);
+	remote.pages[0].children[2].bounds.y = 72;
+	e.receive(remote);
+	e.history();
+	expect(e.primary.name).toBe(name);
+	expect(e.primary.bounds.y).toBe(72);
+	e.history(true);
+	expect(e.primary.name).toBe("My poster");
+	const collision = structuredClone(e.doc);
+	collision.pages[0].children[2].name = "Agent poster";
+	e.receive(collision);
+	e.history();
+	expect(e.snapshot().error).toContain("overwrite");
+	expect(e.primary.name).toBe("Agent poster");
+});
+test("logo variants remain linked on apparel and the layer can be dragged", () => {
+	const e = client();
+	const logo = e.doc.logos[0];
+	e.go(28);
+	e.select(e.viewPage().children.at(-1).id);
+	e.place(logo.variants[0].source);
+	const id = e.primary.id;
+	expect(e.primary.kind.type).toBe("instance");
+	const start = e.primary.bounds.x;
+	e.edit({ op: "translate", by: { x: 25, y: 0 } });
+	expect(e.primary.bounds.x).toBe(start + 25);
+	e.edit({ op: "switch_logo", id, source: logo.variants[1].source });
+	expect(e.primary.kind.source).toBe(logo.variants[1].source);
+	expect(e.snapshot().view.page.children.at(-1).children.at(-1).kind.type).toBe(
+		"frame",
+	);
+});
+test("ordered chat chunks only display once after reconnect", () => {
+	const preview = new StreamText();
+	for (const n of [0, 1, 0, 1, 2])
+		preview.accept(n, { type: "text-delta", delta: String(n) });
+	expect(preview.text).toBe("012");
+	preview.accept(3, {
+		type: "data-activity",
+		data: { phase: "trial", reset: true },
+	});
+	expect(preview.text).toBe("");
+	expect(preview.label).toContain("fresh design");
+});
+
+test("room restores missed changes after inactivity and preserves a competing edit", async () => {
+	const e = client();
+	const sockets = [];
+	const globalKeys = ["WebSocket", "location", "window", "document"];
+	const originals = Object.fromEntries(
+		globalKeys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]),
+	);
+	const now = Date.now;
+	let time = 0;
+	const clock = new Map();
+	const win = new EventTarget();
+	win.setTimeout = (fn, ms) => {
+		clock.set(fn, time + ms);
+		return fn;
+	};
+	win.clearTimeout = (fn) => clock.delete(fn);
+	function advance(ms) {
+		time += ms;
+		for (const [fn, t] of [...clock])
+			if (t <= time) {
+				clock.delete(fn);
+				fn();
+			}
+	}
+	class FakeSocket {
+		static OPEN = 1;
+		readyState = 1;
+		sent = [];
+		constructor() {
+			sockets.push(this);
+		}
+		send(msg) {
+			this.sent.push(JSON.parse(msg));
+		}
+		close() {
+			this.readyState = 3;
+		}
+		receive(data) {
+			this.onmessage({ data: JSON.stringify(data) });
+		}
+	}
+	const page = new EventTarget();
+	page.hasFocus = () => true;
+	const home = {
+		WebSocket: FakeSocket,
+		location: {
+			href: "https://example.com/editor/a",
+			hostname: "example.com",
+			protocol: "https:",
+		},
+		window: win,
+		document: page,
+	};
+	const tab = new Editor(e.engine, e.doc, {
+		id: "a",
+		name: e.doc.name,
+		document: e.doc,
+		revision: 1,
+	});
+	try {
+		for (const [key, value] of Object.entries(home))
+			Object.defineProperty(globalThis, key, { value, configurable: true });
+		Date.now = () => time;
+		tab.start();
+		const s = sockets[0];
+		s.onopen();
+		s.receive({ type: "synced", head: { revision: 1 } });
+		expect(s.sent[0]).toEqual({ type: "sync", after: 1 });
+		advance(idleMs - 5);
+		s.receive({ type: "runs", runs: [] });
+		advance(5);
+		expect(s.readyState).toBe(3);
+		expect(clock.size).toBe(0);
+		win.dispatchEvent(new Event("pointermove"));
+		const next = sockets[1];
+		next.onopen();
+		expect(next.sent[0].after).toBe(1);
+		const remote = structuredClone(e.doc);
+		remote.name = "Remote update";
+		next.receive({
+			type: "edits",
+			entries: [{ changes: diff(e.engine, e.doc, remote), revision: 2 }],
+		});
+		next.receive({ type: "synced", head: { revision: 2 } });
+		expect(tab.doc.name).toBe("Remote update");
+		expect(tab.room.dirty).toBe(false);
+		tab.edit({ op: "name", name: "My update" });
+		const sent = tab.room.flush();
+		const body = next.sent.at(-1);
+		expect(body.type).toBe("edit");
+		expect(body.baseRevision).toBe(2);
+		next.receive({
+			type: "ack",
+			mutationId: body.mutationId,
+			head: { revision: 3 },
+		});
+		await sent;
+		expect(tab.room.status).toBe("Saved");
+		tab.edit({ op: "name", name: "Local change" });
+		next.receive({
+			type: "edits",
+			entries: [
+				{
+					changes: [
+						{ path: ["name"], before: "My update", after: "Another change" },
+					],
+					revision: 4,
+				},
+			],
+		});
+		expect(tab.doc.name).toBe("Local change");
+		expect(tab.room.conflict).toBe(true);
+		expect(next.readyState).toBe(3);
+		tab.stop();
+	} finally {
+		Date.now = now;
+		for (const k of globalKeys) {
+			if (originals[k]) Object.defineProperty(globalThis, k, originals[k]);
+			else Reflect.deleteProperty(globalThis, k);
+		}
+	}
+});
+test("Human replies reopen an agent's resolved pin with distinct attribution", () => {
+	const e = client();
+	const id = e.doc.agents[0].id;
+	e.prompt(id, "Try here", { x: 207, y: 460 }, false);
+	const pin = e.snapshot().view.pins.at(-1).id;
+	expect(e.apply("reply", { id: pin, text: "Here?" })).toBeDefined();
+	e.apply("resolve_comment", { id: pin, resolved: true });
+	expect(e.snapshot().view.pins.at(-1).resolved).toBe(true);
+	expect(e.edit({ op: "reply", id: pin, text: "Yes, exactly." })).toBeDefined();
+	const updated = e.doc.agents[0].notes.at(-1).pin;
+	expect(updated.resolved).toBe(false);
+	expect(updated.replies.map((r) => r.from_agent)).toEqual([true, false]);
+});

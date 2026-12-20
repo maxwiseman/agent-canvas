@@ -1,8 +1,18 @@
 "use client";
-import { Cloud, Download, Layers3, LogOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+	Cloud,
+	Download,
+	FileUp,
+	Layers3,
+	LogOut,
+	Plus,
+	RefreshCw,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loadEngine } from "@/editor/engine";
+import { api, create, Media, openProject, Problem } from "@/editor/io";
+import { type CanvasDoc, describe } from "@/editor/types";
 import { authClient } from "@/lib/auth-client";
-import type { Canvas, Layer } from "@/server/canvas";
 
 type Project = {
 	id: string;
@@ -10,52 +20,6 @@ type Project = {
 	updatedAt: string;
 	revision: number;
 };
-
-async function download(project: Project) {
-	const response = await fetch(`/api/projects/${project.id}`);
-	if (!response.ok) throw new Error("Could not open this project.");
-	const { document: doc }: { document: Canvas } = await response.json();
-	const cache = new Map<string, string>();
-	async function hydrate(n: Layer) {
-		const uri = n.kind.data_uri;
-		if (n.kind.type === "image" && uri?.includes(",~")) {
-			const [header, encoded] = uri.split(",~");
-			const parts = [];
-			for (const hash of encoded.split(".")) {
-				if (!/^[a-f0-9]{64}$/.test(hash))
-					throw new Error("Invalid image reference.");
-				let content = cache.get(hash);
-				if (!content) {
-					const res = await fetch(`/api/assets/${hash}`);
-					if (!res.ok) throw new Error("Could not restore an image.");
-					content = await res.text();
-					const digest = await crypto.subtle.digest(
-						"SHA-256",
-						new TextEncoder().encode(content),
-					);
-					const actual = Array.from(new Uint8Array(digest), (v) =>
-						v.toString(16).padStart(2, "0"),
-					).join("");
-					if (actual !== hash)
-						throw new Error("An image did not pass the integrity check.");
-					cache.set(hash, content);
-				}
-				parts.push(content);
-			}
-			n.kind.data_uri = `${header},${parts.join("")}`;
-		}
-		for (const child of n.children ?? []) await hydrate(child);
-	}
-	for (const page of doc.pages) await hydrate(page);
-	const link = document.createElement("a");
-	link.href = URL.createObjectURL(
-		new Blob([JSON.stringify(doc)], { type: "application/json" }),
-	);
-	link.download = `${doc.name.replace(/[^a-z0-9 _.-]/gi, "_")}.canvas`;
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
 export default function Dashboard({
 	email,
 	initial,
@@ -63,54 +27,117 @@ export default function Dashboard({
 	email: string;
 	initial: Project[];
 }) {
-	const [projects, setProjects] = useState(initial);
-	const [busy, setBusy] = useState<string>();
-	const [error, setError] = useState("");
-	useEffect(() => {
-		let active = true;
-		async function refresh() {
-			if (document.hidden) return;
-			try {
-				const r = await fetch("/api/projects", { cache: "no-store" });
-				if (r.status === 401) {
-					window.location.replace("/");
-					return;
-				}
-				if (!r.ok) throw new Error();
-				const data = await r.json();
-				if (active) setProjects(data.projects);
-			} catch {
-				if (active)
-					setError("Could not refresh projects. Check your connection.");
-			}
+	const [projects, update] = useState(initial);
+	const [busy, working] = useState("");
+	const [error, fail] = useState("");
+	const file = useRef<HTMLInputElement>(null);
+	async function task(id: string, run: () => Promise<void>) {
+		working(id);
+		fail("");
+		try {
+			await run();
+		} catch (err) {
+			if (err instanceof Problem && err.status === 401)
+				window.location.replace("/");
+			else fail(describe(err));
+		} finally {
+			working("");
 		}
-		const timer = setInterval(refresh, 15000);
-		document.addEventListener("visibilitychange", refresh);
-		return () => {
-			active = false;
-			clearInterval(timer);
-			document.removeEventListener("visibilitychange", refresh);
-		};
+	}
+	const refresh = useCallback(async () => {
+		const result = await api<{ projects: Project[] }>("/api/projects");
+		update(result.projects);
 	}, []);
+	useEffect(() => {
+		const show = () => {
+			if (!document.hidden && !busy) void refresh().catch(() => {});
+		};
+		window.addEventListener("focus", show);
+		return () => window.removeEventListener("focus", show);
+	}, [busy, refresh]);
+	async function start(sample: boolean, source?: File) {
+		const run = await loadEngine();
+		let doc: CanvasDoc;
+		if (source) {
+			if (source.size > 100 * 1024 * 1024)
+				throw new Error("Choose a project under 100 MB.");
+			const data = JSON.parse(await source.text());
+			// Validate structure and make small content references before uploading assets.
+			const local = new Media(false);
+			const packed = await local.compact(data);
+			doc = run(packed, { type: "validate" }).document;
+			doc = await new Media(true).compact(await local.unpack(doc));
+		} else doc = run(null, { type: "new", sample }).document;
+		const { id } = await create(doc);
+		window.location.assign(`/editor/${id}`);
+	}
 	return (
 		<main className="library">
 			<div className="account">
 				<span>{email}</span>
 				<button
 					type="button"
-					onClick={async () => {
-						await authClient.signOut();
-						window.location.replace("/");
-					}}
+					onClick={() =>
+						task("logout", async () => {
+							await authClient.signOut();
+							window.location.replace("/");
+						})
+					}
 				>
-					<LogOut size={15} /> Sign out
+					<LogOut size={15} />
+					Sign out
 				</button>
 			</div>
-			<h1>Projects</h1>
-			<p>Open projects in the Mac app or download a local copy.</p>
+			<div className="project-actions">
+				<h1>Projects</h1>
+				<button
+					type="button"
+					disabled={!!busy}
+					onClick={() => file.current?.click()}
+				>
+					<FileUp size={16} />
+					Import
+				</button>
+				<input
+					type="file"
+					accept=".canvas"
+					hidden
+					ref={file}
+					onChange={(ev) => {
+						const f = ev.currentTarget.files?.[0];
+						ev.currentTarget.value = "";
+						if (f) void task("import", () => start(false, f));
+					}}
+				/>
+				<button
+					type="button"
+					disabled={!!busy}
+					onClick={() => task("sample", () => start(true))}
+				>
+					Use example
+				</button>
+				<button
+					type="button"
+					className="primary"
+					disabled={!!busy}
+					onClick={() => task("new", () => start(false))}
+				>
+					<Plus size={16} />
+					New project
+				</button>
+			</div>
 			{error && (
 				<p role="alert" className="error">
 					{error}
+				</p>
+			)}
+			{busy && (
+				<p role="status">
+					{busy === "import"
+						? "Importing project…"
+						: busy === "new" || busy === "sample"
+							? "Creating project…"
+							: "Working…"}
 				</p>
 			)}
 			{projects.length === 0 ? (
@@ -118,56 +145,57 @@ export default function Dashboard({
 					<Cloud size={36} strokeWidth={1.4} />
 					<h2>No cloud projects yet</h2>
 					<p>
-						Open a design in Agent Canvas, click the cloud, and choose Save to
-						Cloud.
+						Start with a blank canvas or explore the Forma Festival example.
 					</p>
 				</section>
 			) : (
 				<ul>
 					{projects.map((p) => (
 						<li key={p.id}>
-							<div className="tile">
-								<Layers3 size={21} />
-							</div>
-							<div className="detail">
-								<strong>{p.name}</strong>
-								<small>
-									Revision {p.revision} ·{" "}
-									{new Date(p.updatedAt).toLocaleString("en-US", {
-										timeZone: "UTC",
-										dateStyle: "medium",
-										timeStyle: "short",
-									})}{" "}
-									UTC
-								</small>
-							</div>
+							<a href={`/editor/${p.id}`} className="project-link">
+								<div className="tile">
+									<Layers3 size={21} />
+								</div>
+								<div className="detail">
+									<strong>{p.name}</strong>
+									<small>
+										Revision {p.revision} ·{" "}
+										{new Date(p.updatedAt).toLocaleString("en-US", {
+											timeZone: "UTC",
+											dateStyle: "medium",
+											timeStyle: "short",
+										})}{" "}
+										UTC
+									</small>
+								</div>
+							</a>
 							<button
 								type="button"
 								disabled={!!busy}
 								aria-label={`Download ${p.name}`}
-								onClick={async () => {
-									setBusy(p.id);
-									setError("");
-									try {
-										await download(p);
-									} catch (e) {
-										setError(
-											e instanceof Error
-												? e.message
-												: "Could not download the project.",
-										);
-									} finally {
-										setBusy(undefined);
-									}
-								}}
+								onClick={() =>
+									task(p.id, async () => {
+										const remote = await openProject(p.id);
+										await new Media(true).download(remote.document);
+									})
+								}
 							>
 								<Download size={16} />
-								{busy === p.id ? "Preparing…" : "Download"}
+								<span>{busy === p.id ? "Preparing…" : "Download"}</span>
 							</button>
 						</li>
 					))}
 				</ul>
 			)}
+			<button
+				type="button"
+				disabled={!!busy}
+				className="link"
+				onClick={() => task("refresh", refresh)}
+			>
+				<RefreshCw size={15} />
+				Refresh projects
+			</button>
 		</main>
 	);
 }

@@ -34,6 +34,7 @@
     "test:desktop": "cargo test --workspace --locked && bun run runner:build && cargo test -p agent-canvas helper_restarts -- --ignored",
     "test:fixture": "mkdir -p target && cargo run --locked --quiet -p canvas-core --example cloud_fixture > target/cloud-fixture.json",
     "test:runner": "bun run test:fixture && bun run --filter @agent-canvas/runner test",
+    "test:web": "cd apps/web && bun test tests/editor.test.mjs",
     "test:cloud": "bun run test:fixture && cd apps/web && node tests/cloud.mjs",
     "build": "turbo run build",
     "check-types": "turbo run check-types",

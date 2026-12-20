@@ -755,7 +755,7 @@ pub fn valid_image_data(data: &str) -> bool {
         return false;
     };
     // A cloud manifest must be hydrated and checked before a native client opens it.
-    #[cfg(all(feature = "cloud", target_arch = "wasm32"))]
+    #[cfg(all(feature = "cloud", any(target_arch = "wasm32", target_os = "ios")))]
     if let Some(chunks) = bytes.strip_prefix('~') {
         return matches!(
             header,

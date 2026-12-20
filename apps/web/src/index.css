@@ -55,3 +55,18 @@ small{color:var(--muted);font-size:13px}
   :root{--paper:#16171a;--ink:#f4f5f8;--muted:#a7a9b1;--line:#36373c;--soft:#222328;--link:#98acff}
   .error{color:#ff8d88}
 }
+.project-actions,.project-link,.demo-link,figcaption a{display:flex;align-items:center;gap:8px}
+.project-actions h1{margin-right:auto}
+.project-actions button{height:40px;margin:0}
+.project-link{flex:1;min-width:0;text-decoration:none;color:inherit;gap:18px}
+.demo-link,figcaption a{color:var(--link);font-size:14px;text-decoration:none;font-weight:520}
+.demo-link{margin-top:10px}
+.demo-link:hover,figcaption a:hover,.project-link:hover strong{text-decoration:underline}
+.project-link:hover strong{color:var(--link)}
+@media(max-width:760px){
+.project-actions{flex-wrap:wrap}
+.project-actions h1{width:100%;margin-bottom:16px}
+.project-actions button{padding:8px 10px;font-size:13px;gap:4px}
+.library li button span{display:none}
+.library{padding:0 17px}
+}

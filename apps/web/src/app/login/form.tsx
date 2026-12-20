@@ -1,6 +1,7 @@
 "use client";
-import { ArrowRight, Cloud } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -42,7 +43,7 @@ export default function Login() {
 					<p>
 						{create
 							? "You’ll need an invite to join the private beta."
-							: "Use the same account you use on your Mac."}
+							: "Open your projects and design with your agents."}
 					</p>
 					<form onSubmit={submit}>
 						{create && (
@@ -111,6 +112,9 @@ export default function Login() {
 							? "Already have an account? Sign in"
 							: "Have an invite? Create an account"}
 					</button>
+					<Link className="demo-link" href="/demo">
+						Try the editor without signing in <ArrowRight size={15} />
+					</Link>
 				</div>
 			</section>
 			<figure className="sample">
@@ -127,7 +131,9 @@ export default function Login() {
 				<figcaption>
 					<span>Forma Festival</span>
 					<span>
-						<Cloud size={16} /> Sample project
+						<Link href="/demo">
+							Try the editor <ArrowRight size={16} />
+						</Link>
 					</span>
 				</figcaption>
 			</figure>

@@ -11,4 +11,4 @@ if LC_ALL=C grep -qF "$HOME/" "$source"; then
   echo "Build paths remain in the portable engine" >&2
   exit 1
 fi
-install -m 644 "$source" apps/web/src/server/canvas.wasm
+install -m 644 "$source" apps/web/public/canvas.wasm

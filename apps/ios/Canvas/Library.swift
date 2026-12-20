@@ -9,12 +9,14 @@ final class Library {
     let id: URL
     let name: String
     let modified: Date
+    let opened: Date?
   }
   var studio: Studio?
   private(set) var client: CanvasClient?
   private(set) var projects: [ProjectHead] = []
   private(set) var deviceFiles: [File] = []
-  private(set) var fileID: URL?
+  @ObservationIgnored private var loading: Task<Void, Never>?
+  private(set) var refreshing = false
   var busy = false
   var failure: String?
   private var active = true
@@ -24,37 +26,70 @@ final class Library {
     guard !attemptedStartup else { return }
     attemptedStartup = true
     do {
-      try readLocalFiles()
-      if let recent = deviceFiles.first {
-        try openLocal(recent.id)
-      } else {
-        try installLocal(CanvasFiles.localDocument(), url: CanvasFiles.exampleURL())
-      }
-    } catch { self.failure = error.localizedDescription }
-    do { if let saved = try SessionVault.read() { client = CanvasClient(saved) } } catch {
-      studio?.notice("Sign in to reconnect your cloud projects.")
+      if let saved = try SessionVault.read() { client = CanvasClient(saved) }
+    } catch { failure = "Sign in to reconnect your cloud projects." }
+    refresh()
+  }
+
+  func home() {
+    perform {
+      try await self.flush()
+      self.closeEditor()
+      self.refresh()
     }
+  }
+
+  private func closeEditor() {
+    studio?.sheet = nil
+    studio?.room?.stop(discardDraft: false)
+    studio = nil
   }
 
   func scene(active: Bool) {
     self.active = active
-    if active { studio?.room?.resume() } else { studio?.room?.pause() }
+    if active {
+      if studio == nil, attemptedStartup { refresh() }
+      studio?.room?.resume()
+    } else {
+      studio?.room?.pause()
+    }
   }
 
   private func readLocalFiles() throws {
+    let files = try CanvasFiles.directory("Local")
     let urls = try FileManager.default.contentsOfDirectory(
-      at: CanvasFiles.directory("Local"), includingPropertiesForKeys: [.contentModificationDateKey],
+      at: files, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
       options: .skipsHiddenFiles)
-    deviceFiles = urls.filter { $0.pathExtension == "canvas" }.map { url in
-      let when = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-        .contentModificationDate
-      let name = (try? Payload(data: Data(contentsOf: url)).name) ?? "Unreadable file"
-      return File(id: url, name: name, modified: when ?? .distantPast)
+    let opened = CanvasFiles.opened(in: files)
+    let previous = Dictionary(uniqueKeysWithValues: deviceFiles.map { ($0.id, $0) })
+    // The browser needs only the title. Leave layer and chat decoding for
+    // visible previews, and skip unchanged files on subsequent foregrounds.
+    struct Header: Decodable { let name: String }
+    let decoder = JSONDecoder()
+    deviceFiles = urls.compactMap { url -> File? in
+      guard url.pathExtension == "canvas",
+        let info = try? url.resourceValues(forKeys: [
+          .contentModificationDateKey, .isRegularFileKey,
+        ]),
+        info.isRegularFile == true
+      else { return nil }
+      let modified = info.contentModificationDate ?? .distantPast
+      let name: String
+      if let old = previous[url], old.modified == modified, modified != .distantPast {
+        name = old.name
+      } else {
+        name =
+          (try? decoder.decode(Header.self, from: Data(contentsOf: url, options: .mappedIfSafe))
+            .name)
+          ?? "Unreadable file"
+      }
+      return File(id: url, name: name, modified: modified, opened: opened[url.lastPathComponent])
     }.sorted { $0.modified > $1.modified }
   }
 
   func perform(_ operation: @escaping @MainActor () async throws -> Void) {
     guard !busy else { return }
+    cancelRefresh()
     busy = true
     failure = nil
     Task {
@@ -62,6 +97,7 @@ final class Library {
       do { try await operation() } catch is CancellationError {} catch {
         self.failure = error.localizedDescription
         if (error as? CanvasIssue)?.status == 401 && studio?.room == nil && client != nil {
+          await client?.cache.clear()
           client = nil
           projects = []
           try? SessionVault.remove()
@@ -70,12 +106,11 @@ final class Library {
     }
   }
 
-  private func switchTo(_ next: Studio, file: URL? = nil, discardOldDraft: Bool = false) {
+  private func switchTo(_ next: Studio, discardOldDraft: Bool = false) {
     let previous = studio
     previous?.room?.stop(discardDraft: discardOldDraft)
     previous?.sheet = nil
     studio = next
-    fileID = file
     next.prepareMedia()
     if active { next.room?.resume() }
   }
@@ -88,7 +123,8 @@ final class Library {
         next?.issue(CanvasIssue("Could not save this project. Export a copy before closing."))
       }
     }
-    switchTo(next, file: url)
+    switchTo(next)
+    try? CanvasFiles.markOpened(url)
   }
 
   private func openLocal(_ url: URL) throws {
@@ -104,16 +140,45 @@ final class Library {
     let next = try Studio(remote["document"])
     next.room = try ProjectRoom(client: client, remote: remote, editor: next, restore: !discard)
     switchTo(next, discardOldDraft: discard)
+    // Recording Recents must not delay opening an editor or starting a guide.
+    Task { try? await client.markOpened(head) }
   }
 
   private func flush() async throws {
     if let room = studio?.room, room.dirty { try await room.flush() }
   }
 
+  private func cancelRefresh() {
+    loading?.cancel()
+    loading = nil
+    refreshing = false
+  }
+
   func refresh() {
-    perform {
-      try self.readLocalFiles()
-      if let client = self.client { self.projects = try await client.projects() }
+    cancelRefresh()
+    do { try readLocalFiles() } catch { failure = error.localizedDescription }
+    guard let client else { return }
+    refreshing = true
+    loading = Task { [weak self] in
+      defer {
+        if !Task.isCancelled { self?.refreshing = false }
+      }
+      do {
+        let projects = try await client.projects()
+        if !Task.isCancelled { self?.projects = projects }
+      } catch {
+        guard let self, !Task.isCancelled else { return }
+        if (error as? CanvasIssue)?.status == 401 && studio == nil {
+          await client.cache.clear()
+          guard !Task.isCancelled, self.client === client else { return }
+          self.client = nil
+          projects = []
+          try? SessionVault.remove()
+          failure = "Sign in again to open your cloud projects."
+        } else {
+          failure = error.localizedDescription
+        }
+      }
     }
   }
   func choose(_ file: File) {
@@ -130,19 +195,58 @@ final class Library {
     }
   }
 
-  func create(sample: Bool = false) {
+  func create(
+    sample: Bool = false, name: String? = nil, cloud: Bool? = nil,
+    assets: [BrandAsset] = [], brief: String = ""
+  ) {
+    let destination = cloud == false ? nil : client
     perform {
       try await self.flush()
-      try await self.saveNew(Engine.new(sample: sample))
+      let doc: Payload
+      if assets.isEmpty {
+        let original = try Engine.new(sample: sample)
+        if let name {
+          doc = try CanvasFiles.renamed(original, name: name)
+        } else {
+          doc = original
+        }
+      } else {
+        doc = try await BrandAsset.project(
+          name: name ?? "", assets: assets, brief: brief, client: destination)
+      }
+      try await self.saveNew(doc, client: destination)
+      if !assets.isEmpty, let s = self.studio, let agent = s.doc.agents.first {
+        s.openAgent(agent.id)
+        s.room?.run(agent.id, index: 0)
+      }
     }
   }
-  private func saveNew(_ doc: Payload) async throws {
+  private func saveNew(_ doc: Payload, client: CanvasClient?) async throws {
     if let client {
       let head = try await ProjectHead(client.create(doc))
       try await installCloud(head, with: client)
     } else {
       let url = try CanvasFiles.directory("Local").appending(path: UUID().uuidString + ".canvas")
       try installLocal(doc, url: url)
+    }
+  }
+
+  func change(
+    _ project: BrowserProject, action: ProjectAction, name: String,
+    onSuccess: @escaping @MainActor () -> Void
+  ) {
+    perform {
+      switch project {
+      case .local(let file):
+        try CanvasFiles.change(file, action: action, name: name)
+      case .cloud(let project):
+        guard let client = self.client else {
+          throw CanvasIssue("Sign in to manage cloud projects.")
+        }
+        try await client.change(project, action: action, name: name)
+      }
+      onSuccess()
+      self.refresh()
     }
   }
 
@@ -155,17 +259,19 @@ final class Library {
       guard snapshot == current.generation else {
         throw CanvasIssue("The project changed. Save the latest copy again.")
       }
-      try await self.saveNew(newDoc)
+      try await self.saveNew(newDoc, client: client)
     }
   }
-  func importFile(_ url: URL) {
+  func importFile(_ url: URL, cloud: Bool = false) {
     perform {
+      if cloud && self.client == nil { throw CanvasIssue("Sign in to import to the cloud.") }
+      let destination = cloud ? self.client : nil
       try await self.flush()
       let access = url.startAccessingSecurityScopedResource()
       defer { if access { url.stopAccessingSecurityScopedResource() } }
       let data = try Data(contentsOf: url, options: .mappedIfSafe)
-      let doc = try await ImageLibrary().importFile(data, client: self.client)
-      try await self.saveNew(doc)
+      let doc = try await ImageLibrary().importFile(data, client: destination)
+      try await self.saveNew(doc, client: destination)
     }
   }
   func discardLocalEdits() {
@@ -193,7 +299,7 @@ final class Library {
       {
         try await self.installCloud(head, with: service)
       } else {
-        self.studio?.sheet = .project
+        self.studio?.sheet = nil
       }
     }
   }
@@ -201,18 +307,15 @@ final class Library {
     guard let client else { return }
     perform {
       try await self.flush()
-      if self.studio?.room != nil {
-        try self.readLocalFiles()
-        if let file = self.deviceFiles.first {
-          try self.openLocal(file.id)
-        } else {
-          try self.installLocal(CanvasFiles.localDocument(), url: CanvasFiles.exampleURL())
-        }
-      }
       try SessionVault.remove()
       self.client = nil
       self.projects = []
-      self.studio?.sheet = .project
+      if self.studio?.room != nil {
+        self.closeEditor()
+        self.refresh()
+      } else {
+        self.studio?.sheet = nil
+      }
       do { try await client.signOut() } catch {
         throw CanvasIssue("Signed out here. The server did not confirm sign-out.")
       }

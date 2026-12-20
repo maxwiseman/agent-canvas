@@ -36,16 +36,8 @@ private struct Workspace: View {
         EditorWorkspace(s: studio)
           .id(ObjectIdentifier(studio))
           .focusedSceneValue(studio)
-      } else if let failure = library.failure {
-        ContentUnavailableView {
-          Label("Project unavailable", systemImage: "doc.badge.exclamationmark")
-        } description: {
-          Text(failure)
-        } actions: {
-          Button("Open a new project") { library.create() }
-        }
       } else {
-        ProgressView("Opening canvas…")
+        ProjectBrowser()
       }
     }
     .environment(library)

@@ -8,7 +8,6 @@ struct StudioSheet: View {
     switch kind {
     case .layers: "Layers & assets"
     case .design: "Inspector"
-    case .project: "Projects"
     case .guide: "Design guide"
     case .rename: "Rename project"
     case .text: "Edit text"
@@ -65,7 +64,6 @@ struct StudioSheet: View {
     switch kind {
     case .layers: Panel(s: s, side: .leading)
     case .design: Panel(s: s, side: .trailing)
-    case .project: ProjectList(s: s)
     case .guide, .rename, .text: TextForm(s: s, kind: kind)
     case .products:
       ScrollView {
@@ -95,7 +93,8 @@ private struct TextForm: View {
   var body: some View {
     Form {
       if kind == .rename {
-        TextField("Project name", text: $value).focused($editing).onSubmit { save() }
+        TextField("Project name", text: $value).autocorrectionDisabled().focused($editing).onSubmit
+        { save() }
       } else {
         Section {
           TextEditor(text: $value).focused($editing)

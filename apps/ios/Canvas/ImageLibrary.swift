@@ -21,17 +21,6 @@ enum CanvasFiles {
     try directory("Unsent").appending(
       path: hash(Data((user.lowercased() + "|" + id).utf8)) + ".json")
   }
-  static func exampleURL() throws -> URL {
-    try directory("Local").appending(path: "Example.canvas")
-  }
-  static func localDocument() throws -> Payload {
-    let url = try exampleURL()
-    if FileManager.default.fileExists(atPath: url.path) {
-      let data = try Data(contentsOf: url)
-      return try Engine.perform(Payload(data: data), ["type": "validate"])["document"]
-    }
-    return try Engine.new(sample: true)
-  }
 }
 
 @MainActor final class ImageLibrary {
@@ -72,6 +61,10 @@ enum CanvasFiles {
     }
     let bytes: Data
     if let client {
+      if let cached = await client.cache.read(hash) {
+        chunks[hash] = cached
+        return cached
+      }
       bytes = try await client.send("/api/assets/" + hash)
     } else {
       bytes = try Data(contentsOf: CanvasFiles.directory("Images").appending(path: hash))
@@ -79,6 +72,7 @@ enum CanvasFiles {
     guard bytes.count <= Self.chunkSize, CanvasFiles.hash(bytes) == hash else {
       throw CanvasIssue("This image failed its integrity check.")
     }
+    await client?.cache.put(bytes, for: hash)
     chunks[hash] = bytes
     return bytes
   }
@@ -99,8 +93,31 @@ enum CanvasFiles {
 
   func load(document: Payload, client: CanvasClient?) async throws -> Bool {
     var changed = false
-    for key in Self.references(document)
-    where images[key] == nil && !key.hasPrefix("data:application/pdf;") {
+    let pending = Self.references(document).filter {
+      images[$0] == nil && !$0.hasPrefix("data:application/pdf;")
+    }
+    if let client {
+      // Fetch a shared image once, even when used on several pages. Original PDFs
+      // are only needed for a portable export, not to draw their covers.
+      let hashes = Set(
+        pending.flatMap { key -> [String] in
+          guard let marker = key.range(of: ",~") else { return [] }
+          return key[marker.upperBound...].split(separator: ".").map(String.init)
+        })
+      try await withThrowingTaskGroup(of: Void.self) { group in
+        var n = 0
+        for hash in hashes where chunks[hash] == nil {
+          if n >= 4 { try await group.next() }
+          n += 1
+          group.addTask {
+            try Task.checkCancellation()
+            _ = try await self.fetch(hash, client: client)
+          }
+        }
+        try await group.waitForAll()
+      }
+    }
+    for key in pending {
       let uri = try await restore(key, client: client)
       guard let data = Data(base64Encoded: String(uri.drop(while: { $0 != "," }).dropFirst()))
       else { throw CanvasIssue("Invalid image data.") }
@@ -133,6 +150,7 @@ enum CanvasFiles {
       if let client {
         _ = try await client.send(
           "/api/assets/" + hash, method: "PUT", data: data, mime: "text/plain")
+        await client.cache.put(data, for: hash)
       } else {
         let url = try CanvasFiles.directory("Images").appending(path: hash)
         try CanvasFiles.write(data, to: url)

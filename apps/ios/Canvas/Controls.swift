@@ -95,7 +95,7 @@ struct StudioHeader: View {
 
   private var projects: some View {
     Menu {
-      Button("Projects", systemImage: "folder") { s.sheet = .project }
+      Button("Projects", systemImage: "folder") { library.home() }
       Button("Rename", systemImage: "pencil") { s.sheet = .rename }
       if let room = s.room {
         Button(room.status, systemImage: "icloud") { s.sheet = .sync }

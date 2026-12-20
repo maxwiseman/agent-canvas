@@ -1,78 +1,7 @@
 import SwiftUI
-import UniformTypeIdentifiers
-
-struct ProjectList: View {
-  let s: Studio
-  @Environment(Library.self) private var library
-  @State private var importing = false
-  var body: some View {
-    List {
-      Section {
-        Button("New project", systemImage: "plus") { library.create() }
-        Button("New example", systemImage: "square.on.square") { library.create(sample: true) }
-        Button("Import .canvas file", systemImage: "square.and.arrow.down") { importing = true }
-        if s.room == nil, library.client != nil {
-          Button("Save \(s.doc.name) to cloud", systemImage: "icloud.and.arrow.up") {
-            library.uploadCopy()
-          }
-        }
-      } footer: {
-        Text(
-          library.client == nil
-            ? "New projects are stored on this device."
-            : "New and imported projects are saved to your cloud account.")
-      }
-      if let client = library.client {
-        Section("Cloud") {
-          ForEach(library.projects) { project in
-            Button {
-              library.choose(project)
-            } label: {
-              item(
-                project.name, date: project.date, current: s.room?.projectID == project.id,
-                cloud: true)
-            }.buttonStyle(.plain)
-          }
-          Button(client.login.email, systemImage: "person.crop.circle") { s.sheet = .account }
-        }
-      } else {
-        Section {
-          Button("Sign in to sync", systemImage: "icloud") { s.sheet = .account }
-        }
-      }
-      Section("On this device") {
-        ForEach(library.deviceFiles) { file in
-          Button {
-            library.choose(file)
-          } label: {
-            item(file.name, date: file.modified, current: library.fileID == file.id, cloud: false)
-          }.buttonStyle(.plain)
-        }
-      }
-    }
-    .onAppear { library.refresh() }
-    .refreshable { library.refresh() }
-    .fileImporter(isPresented: $importing, allowedContentTypes: [.canvasProject, .json]) { result in
-      do { library.importFile(try result.get()) } catch { s.issue(error) }
-    }
-  }
-
-  private func item(_ title: String, date: Date?, current: Bool, cloud: Bool) -> some View {
-    HStack(spacing: 12) {
-      Image(systemName: cloud ? "icloud" : "doc").frame(width: 24, height: 24).foregroundStyle(
-        .secondary)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(title).font(.body.weight(.medium))
-        if let date { Text(date, style: .relative).font(.footnote).foregroundStyle(.secondary) }
-      }
-      Spacer()
-      if current { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
-    }.frame(minHeight: 42).contentShape(.rect)
-  }
-}
 
 struct AccountForm: View {
-  let s: Studio
+  let s: Studio?
   @Environment(Library.self) private var library
   @State private var email = ""
   @State private var password = ""
@@ -88,7 +17,7 @@ struct AccountForm: View {
       if let client = library.client, !reauth {
         Section {
           Label(client.login.email, systemImage: "person.crop.circle")
-          Button("Projects") { s.sheet = .project }
+          if s != nil { Button("Projects") { library.home() } }
           Button("Reconnect") {
             email = client.login.email
             reauth = true

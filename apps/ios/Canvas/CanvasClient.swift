@@ -50,14 +50,16 @@ struct ProjectHead: Identifiable {
   let name: String
   let revision: Int
   let date: Date?
+  let opened: Date?
   init(_ data: Payload) throws {
     let id = data["id"].text
     guard UUID(uuidString: id) != nil else { throw CanvasIssue("Invalid project identifier.") }
     self.id = id
     name = data.name
     revision = data["revision"].int
-    date = try? Date(
-      data["updatedAt"].text, strategy: .iso8601.time(includingFractionalSeconds: true))
+    let timestamps = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    date = try? Date(data["updatedAt"].text, strategy: timestamps)
+    opened = try? Date(data["openedAt"].text, strategy: timestamps)
   }
 }
 
@@ -73,7 +75,11 @@ final class CanvasClient {
     return URLSession(configuration: config)
   }()
   let login: Login
-  init(_ login: Login) { self.login = login }
+  let cache: MediaCache
+  init(_ login: Login) {
+    self.login = login
+    cache = MediaCache(token: login.token)
+  }
   private static func verify(_ response: URLResponse, _ body: Data) throws -> HTTPURLResponse {
     guard let http = response as? HTTPURLResponse else {
       throw CanvasIssue("Unable to contact Agent Canvas.")
@@ -146,6 +152,22 @@ final class CanvasClient {
   func projects() async throws -> [ProjectHead] {
     try await json("/api/projects")["projects"].array.map(ProjectHead.init)
   }
+  func markOpened(_ project: ProjectHead) async throws {
+    _ = try await json("/api/projects/" + project.id, "POST", ["action": "open"])
+  }
+  func change(_ project: ProjectHead, action: ProjectAction, name: String) async throws {
+    let path = "/api/projects/" + project.id
+    var body: Fields = ["baseRevision": project.revision]
+    if action == .delete {
+      _ = try await json(path, "DELETE", body)
+      return
+    }
+    body["action"] = action.rawValue
+    body["name"] = name
+    body["mutationId"] = UUID().uuidString.lowercased()
+    if action == .duplicate { body["target"] = UUID().uuidString.lowercased() }
+    _ = try await json(path, "POST", body)
+  }
   func create(_ document: Payload) async throws -> Payload {
     let id = UUID().uuidString.lowercased()
     return try await json(
@@ -153,6 +175,7 @@ final class CanvasClient {
       ["baseRevision": 0, "mutationId": UUID().uuidString.lowercased(), "document": document.raw])
   }
   func signOut() async throws {
+    await cache.clear()
     _ = try await send("/api/auth/sign-out", method: "POST", data: Data("{}".utf8))
   }
 }

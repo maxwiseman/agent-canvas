@@ -55,7 +55,7 @@ enum Inspector: String, Identifiable, CaseIterable {
 }
 
 enum FormKind: String, Identifiable {
-  case project, layers, design, guide, rename, text, products, comment, logo, rule, colors, sync,
+  case layers, design, guide, rename, text, products, comment, logo, rule, colors, sync,
     export, history, profile, account
   var id: String { rawValue }
 }

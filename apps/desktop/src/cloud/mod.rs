@@ -1,5 +1,6 @@
 //! Project sync is revision driven. Jobs use immutable snapshots and one writer
 //! per open document. A late response never overwrites a different document.
+mod cache;
 mod chatgpt;
 mod library;
 mod live;
@@ -743,13 +744,14 @@ impl Studio {
         let owner = session.email.clone();
         self.job(
             Job::Open,
-            move || session.open(&id.to_string()),
+            move || {
+                let data = session.open(&id.to_string())?;
+                let pixels = crate::files::images(&data.doc, &Default::default())?;
+                Ok::<_, Failure>((data, pixels))
+            },
             move |s, data, tx| match data {
-                Ok(data) if s.editor.revision() == at && !s.editor.editing() => {
-                    if let Err(e) = s.replace_document(data.doc, None, tx) {
-                        s.error = Some(e);
-                        return;
-                    }
+                Ok((data, pixels)) if s.editor.revision() == at && !s.editor.editing() => {
+                    s.install_document(data.doc, None, pixels, tx);
                     s.record_cloud_open(data.head.id.clone());
                     s.cloud.link = Some(Link::new(
                         owner,

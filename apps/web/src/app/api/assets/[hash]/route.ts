@@ -20,7 +20,9 @@ export function GET(request: Request, { params }: Context) {
 		return new Response(asset.content, {
 			headers: {
 				"Content-Type": "text/plain",
-				"Cache-Control": "private, no-store",
+				// Only the signed-in browser may reuse this immutable content.
+				"Cache-Control": "private, max-age=604800, immutable",
+				Vary: "Authorization, Cookie",
 				"X-Content-Type-Options": "nosniff",
 			},
 		});

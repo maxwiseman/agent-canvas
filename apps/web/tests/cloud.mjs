@@ -434,6 +434,7 @@ async function test() {
 		}
 		console.log(`PASS live ${stage} and atomic revision`);
 	}
+	if (process.argv.includes("--cache")) await testCache(token);
 	if (process.argv.includes("--desktop")) {
 		if (!production) throw Error("The native test requires --production");
 		stage = "native WebSocket sync";
@@ -563,6 +564,73 @@ async function libraryTest(path, token, other) {
 	);
 }
 
+async function testCache(token) {
+	assert.ok(production, "The native app uses the production API.");
+	stage = "media cache";
+	async function attach(bytes, type) {
+		const data = bytes.toString("base64");
+		const hash = createHash("sha256").update(data).digest("hex");
+		await expect(request(`/api/assets/${hash}`, "PUT", data, token), 200);
+		return `data:${type};base64,~${hash}`;
+	}
+	const assets = [];
+	for (let i = 0; i < 7; i++) {
+		const image = await sharp(randomBytes(640 * 480 * 3), {
+			raw: { width: 640, height: 480, channels: 3 },
+		})
+			.jpeg()
+			.toBuffer();
+		assets.push({
+			name: `Photo ${i}`,
+			width: 640,
+			height: 480,
+			logo: false,
+			data_uri: await attach(image, "image/jpeg"),
+		});
+	}
+	assets[0].pdf = await attach(
+		readFileSync("tests/fixtures/brand.pdf"),
+		"application/pdf",
+	);
+	const canvas = engine(readFileSync("public/canvas.wasm"));
+	const doc = canvas(null, {
+		type: "brand",
+		name: "Cache test",
+		assets,
+		brief: "",
+	}).document;
+	const id = randomUUID();
+	await expect(
+		request(
+			`/api/projects/${id}`,
+			"PUT",
+			{ baseRevision: 0, mutationId: randomUUID(), document: doc },
+			token,
+		),
+		200,
+	);
+	const desktop = spawnSync(
+		"cargo",
+		[
+			"test",
+			"--offline",
+			"--locked",
+			"-p",
+			"agent-canvas",
+			"desktop_live_media_cache",
+			"--",
+			"--ignored",
+			"--nocapture",
+		],
+		{
+			input: `${id}\n${token}`,
+			encoding: "utf8",
+			timeout: 180000,
+			stdio: ["pipe", "inherit", "inherit"],
+		},
+	);
+	assert.equal(desktop.status, 0);
+}
 async function brandTest(token) {
 	stage = "brand import";
 	const image = await sharp(

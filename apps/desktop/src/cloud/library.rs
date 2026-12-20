@@ -1,8 +1,5 @@
 use super::{Cloud, Job, Studio};
-use crate::{
-    files::decode,
-    library::{Action, Card, Source},
-};
+use crate::library::{Action, Card, Source};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -49,7 +46,7 @@ impl Studio {
                     .into_iter()
                     .filter_map(|p| {
                         let id = Uuid::parse_str(&p.id).ok()?;
-                        previews.push(id);
+                        previews.push((id, p.revision));
                         Some(Card {
                             source: Source::Cloud {
                                 id,
@@ -90,29 +87,27 @@ impl Studio {
                     }
                 }
             });
-            for id in previews {
+            for (id, revision) in previews {
                 if ticket.upgrade().is_none() {
                     break;
                 }
-                let Some(pixels) = session
-                    .thumbnail(id)
-                    .ok()
-                    .and_then(|bytes| decode(&bytes).ok())
-                else {
+                let Ok(Some(pixels)) = session.thumbnail(id, revision) else {
                     continue;
                 };
                 let marker = ticket.clone();
                 handle.update(move |s: &mut Studio, _: &mut rune::Tx| {
                     if marker.upgrade().is_some()
-                        && let Some(card) =
-                            s.library.cloud.iter_mut().find(
-                                |c| matches!(c.source,Source::Cloud{id:other,..} if other==id),
-                            )
+                        && let Some(card) = s
+                            .library
+                            .cloud
+                            .iter_mut()
+                            .find(|c| c.source == Source::Cloud { id, revision })
                     {
                         card.pixels = Some(pixels);
                     }
                 });
             }
+            super::cache::Cache::for_session(&session.token).trim();
         }) {
             self.library.fetching = false;
             self.cloud.error = Some(e.to_string());

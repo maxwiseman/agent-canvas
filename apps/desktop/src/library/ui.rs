@@ -461,7 +461,7 @@ fn tile(item: &Card, w: f32, h: f32, t: Theme, index: usize) -> El {
         let card = item.clone();
         info = info.child(
             t.button(&key, "Project actions", &i::ELLIPSIS)
-                .size(28., 28.)
+                .cursor(rune::Cursor::Pointer)
                 .on_press(move |s: &mut Studio, tx: &mut Tx| {
                     s.project_menu(card.clone(), &key, tx)
                 }),
@@ -474,8 +474,8 @@ fn tile(item: &Card, w: f32, h: f32, t: Theme, index: usize) -> El {
         .focusable(true)
         .w(w)
         .gap(10.)
-        .hover(t.hover)
-        .press(t.down)
+        .cursor(rune::Cursor::Pointer)
+        .focus_ring(2., 2., t.accent)
         .radius(12.)
         .continuous_corners()
         .pb(5.)

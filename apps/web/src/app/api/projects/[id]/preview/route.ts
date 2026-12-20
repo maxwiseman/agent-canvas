@@ -9,8 +9,12 @@ export function GET(
 	return route(async () => {
 		const user = await owner(request);
 		const id = uuid.parse((await params).id);
+		const requested = new URL(request.url).searchParams.get("v");
 		const headers = (revision: number) => ({
-			"Cache-Control": "private, no-cache, must-revalidate",
+			"Cache-Control":
+				requested === String(revision)
+					? "private, max-age=86400, immutable"
+					: "private, no-cache, must-revalidate",
 			Vary: "Authorization, Cookie",
 			ETag: `"preview-${id}-${revision}"`,
 		});

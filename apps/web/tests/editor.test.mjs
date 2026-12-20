@@ -444,3 +444,59 @@ test("PDF cover art stays separate from the original, which round trips through 
 		"Incomplete PDF",
 	);
 });
+test("cold media loads are bounded, shared copies are deduplicated and bad cache hits are revalidated", async () => {
+	const e = client();
+	const original = globalThis.fetch;
+	const values = new Map();
+	const doc = e.engine(null, {
+		type: "brand",
+		name: "Test",
+		assets: Array.from({ length: 7 }, (_, i) => {
+			const value = Buffer.from(`Test ${i % 6}`).toString("base64");
+			const hash = createHash("sha256").update(value).digest("hex");
+			values.set(hash, value);
+			return {
+				name: "Test",
+				width: 40,
+				height: 40,
+				data_uri: `data:image/png;base64,~${hash}`,
+			};
+		}),
+	}).document;
+	const calls = [];
+	let count = 0;
+	let max = 0;
+	const corrupt = [...values.keys()][0];
+	globalThis.fetch = async (url, opts) => {
+		const key = url.split("/").at(-1);
+		count++;
+		max = Math.max(count, max);
+		calls.push([key, opts.cache]);
+		await new Promise((resolve) => setTimeout(resolve, 2));
+		count--;
+		return new Response(
+			key === corrupt && opts.cache !== "reload" ? "bad" : values.get(key),
+		);
+	};
+	try {
+		const media = new Media(true);
+		await media.preload(doc);
+		await media.preload(doc);
+		expect(calls.filter(([_, mode]) => mode === "default")).toHaveLength(6);
+		expect(calls.filter(([_, mode]) => mode === "reload")).toEqual([
+			[corrupt, "reload"],
+		]);
+		expect(max).toBe(4);
+		await expect(
+			new Media(true).preload({
+				pages: [
+					{
+						kind: { type: "image", data_uri: "data:image/png;base64,~../bad" },
+					},
+				],
+			}),
+		).rejects.toThrow("Invalid image");
+	} finally {
+		globalThis.fetch = original;
+	}
+});

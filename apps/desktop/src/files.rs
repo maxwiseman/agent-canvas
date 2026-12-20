@@ -180,6 +180,16 @@ impl Studio {
         tx: &mut Tx,
     ) -> Result<(), String> {
         let pixels = images(&doc, &Images::new())?;
+        self.install_document(doc, file, pixels, tx);
+        Ok(())
+    }
+    pub(crate) fn install_document(
+        &mut self,
+        doc: Document,
+        file: Option<PathBuf>,
+        pixels: Images,
+        tx: &mut Tx,
+    ) {
         let mut next = Studio::new(doc);
         next.images = pixels;
         next.bots = next
@@ -208,7 +218,6 @@ impl Studio {
         tx.set_title(&self.doc().name);
         tx.blur();
         tx.instant();
-        Ok(())
     }
     fn open_path(&mut self, path: PathBuf, tx: &mut Tx) {
         let result = read_file(&path)

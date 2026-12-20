@@ -72,7 +72,30 @@ export class Media {
 	private chunks = new Map<string, Promise<string>>();
 	private data = new Map<string, string>();
 	private jobs = new Map<string, Promise<string>>();
+	private downloads = 0;
+	private readonly queue: (() => void)[] = [];
 	constructor(readonly cloud: boolean) {}
+
+	// Only validated immutable media can use the browser cache. Project
+	// manifests and permission checks keep the no-store request default.
+	private async fetchChunk(hash: string) {
+		if (this.downloads >= 4)
+			await new Promise<void>((resolve) => this.queue.push(resolve));
+		else this.downloads++;
+		try {
+			for (const cache of ["default", "reload"] as const) {
+				const res = await request(`/api/assets/${hash}`, { cache });
+				const content = await res.text();
+				if (content.length <= chunkSize && (await digest(content)) === hash)
+					return content;
+			}
+			throw new Error("Image integrity check failed.");
+		} finally {
+			const next = this.queue.shift();
+			if (next) next();
+			else this.downloads--;
+		}
+	}
 	image(uri: string) {
 		return uri.includes(",~") ? this.data.get(uri) : uri;
 	}
@@ -83,17 +106,10 @@ export class Media {
 		if (!work) {
 			if (!this.cloud)
 				throw new Error("Use a downloaded copy containing all the images.");
-			work = request(`/api/assets/${hash}`)
-				.then((res) => res.text())
-				.then(async (content) => {
-					if (content.length > chunkSize || (await digest(content)) !== hash)
-						throw new Error("Image integrity check failed.");
-					return content;
-				})
-				.catch((error) => {
-					this.chunks.delete(hash);
-					throw error;
-				});
+			work = this.fetchChunk(hash).catch((error) => {
+				this.chunks.delete(hash);
+				throw error;
+			});
 			this.chunks.set(hash, work);
 		}
 		return work;
@@ -107,8 +123,7 @@ export class Media {
 				const [header, refs] = uri.split(",~");
 				const parts = refs.split(".");
 				if (parts.length > 128) throw new Error("Too many image parts.");
-				const data: string[] = [];
-				for (const part of parts) data.push(await this.chunk(part));
+				const data = await Promise.all(parts.map((part) => this.chunk(part)));
 				const output = `${header},${data.join("")}`;
 				this.data.set(uri, output);
 				return output;
@@ -119,8 +134,12 @@ export class Media {
 	}
 	async preload(doc: CanvasDoc) {
 		let count = 0;
-		for (const image of images(doc)) {
-			count += (await this.restore(image.data_uri)).length;
+		const refs = images(doc);
+		for (let i = 0; i < refs.length; i += 4) {
+			const batch = await Promise.all(
+				refs.slice(i, i + 4).map((image) => this.restore(image.data_uri)),
+			);
+			for (const uri of batch) count += uri.length;
 			if (count > max) throw new Error("Project images exceed the size limit.");
 		}
 	}

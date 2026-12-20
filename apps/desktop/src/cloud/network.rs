@@ -1,5 +1,6 @@
 //! Only blocking workers call this module. A signed Better Auth session is the
 //! sole credential sent to the fixed project API. Passwords are never saved.
+use super::cache::Cache;
 use canvas_core::{Document, Kind, Layer, MAX_DOCUMENT_BYTES};
 use reqwest::blocking::{Client, RequestBuilder, Response};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -12,9 +13,12 @@ use std::{
 use uuid::Uuid;
 
 pub const ORIGIN: &str = "https://agent-canvas.maxw.app";
-const CHUNK: usize = 2 * 1024 * 1024;
+pub(super) const CHUNK: usize = 2 * 1024 * 1024;
 const MANIFEST: usize = 3_800_000;
 const ACCOUNT: &str = "cloud-session";
+
+#[cfg(test)]
+static ASSET_GETS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Session {
@@ -172,6 +176,7 @@ impl Session {
         req.bearer_auth(&self.token).header("origin", ORIGIN)
     }
     pub fn sign_out(&self) -> Result<()> {
+        Cache::for_session(&self.token).clear();
         send(
             self.authorize(client()?.post(format!("{ORIGIN}/api/auth/sign-out")))
                 .json(&serde_json::json!({})),
@@ -193,7 +198,10 @@ impl Session {
     }
     fn download(&self, request: RequestBuilder) -> Result<Download> {
         let Remote { head, mut document } = parse(self.authorize(request))?;
-        let assets = hydrate(&mut document, |hash| {
+        let cache = Cache::for_session(&self.token);
+        let assets = load_assets(&mut document, &cache, |hash| {
+            #[cfg(test)]
+            ASSET_GETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(
                 send(self.authorize(client()?.get(format!("{ORIGIN}/api/assets/{hash}"))))?
                     .text()?,
@@ -234,13 +242,19 @@ impl Session {
         room: Option<super::room::Writer>,
     ) -> Result<(Head, HashSet<String>)> {
         let mut compact = pending.doc.clone();
+        let cache = Cache::for_session(&self.token);
+        let before = known.len();
         extract(&mut compact, &mut known, |hash, chunk| {
             send(
                 self.authorize(client()?.put(format!("{ORIGIN}/api/assets/{hash}")))
                     .body(chunk.to_owned()),
             )?;
+            cache.uploaded(hash, chunk);
             Ok(())
         })?;
+        if known.len() > before {
+            cache.trim();
+        }
         let mut payload = serde_json::json!({"baseRevision":pending.base,"mutationId":pending.key});
         if let Some(mut previous) = pending.previous.clone() {
             extract(&mut previous, &mut known, |_, _| Ok(()))?;
@@ -374,6 +388,66 @@ pub(super) fn extract(
     })
 }
 
+/// Fetch distinct chunks once, including references shared between layers
+/// or PDFs. Bound both in-flight requests and aggregate hydrated bytes.
+fn load_assets(
+    doc: &mut Document,
+    cache: &Cache,
+    fetch: impl Fn(&str) -> Result<String> + Sync,
+) -> Result<HashSet<String>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut unique = HashSet::<String>::new();
+    images(doc, |uri| {
+        if let Some((_, keys)) = uri.split_once(",~") {
+            for key in keys.split('.') {
+                if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("Bad image reference.".to_owned().into());
+                }
+                unique.insert(key.to_owned());
+            }
+        }
+        Ok(())
+    })?;
+    if unique.is_empty() {
+        doc.validate()?;
+        return Ok(unique);
+    }
+    let keys: Vec<_> = unique.into_iter().collect();
+    let count = keys.len().min(4);
+    let bytes = AtomicUsize::new(0);
+    let worker = |start: usize| -> Result<Vec<_>> {
+        keys.iter()
+            .skip(start)
+            .step_by(count)
+            .map(|key| {
+                let part = cache.chunk(key, || fetch(key))?;
+                if bytes.fetch_add(part.len(), Ordering::Relaxed) + part.len() > MAX_DOCUMENT_BYTES
+                {
+                    return Err("Project images exceed the size limit.".to_owned().into());
+                }
+                Ok((key.as_str(), part))
+            })
+            .collect()
+    };
+    let mut parts = std::thread::scope(|scope| -> Result<HashMap<_, _>> {
+        let workers: Vec<_> = (1..count).map(|n| scope.spawn(move || worker(n))).collect();
+        let mut parts: HashMap<_, _> = worker(0)?.into_iter().collect();
+        for task in workers {
+            parts.extend(
+                task.join()
+                    .map_err(|_| "Image download interrupted.".to_owned())??,
+            );
+        }
+        Ok(parts)
+    })?;
+    cache.trim();
+    hydrate(doc, |key| {
+        parts
+            .remove(key)
+            .ok_or_else(|| "Missing image data.".to_owned().into())
+    })
+}
+
 pub(super) fn hydrate(
     doc: &mut Document,
     mut fetch: impl FnMut(&str) -> Result<String>,
@@ -410,11 +484,14 @@ pub(super) fn hydrate(
     Ok(cache.into_keys().collect())
 }
 impl Session {
-    pub fn thumbnail(&self, id: Uuid) -> Result<Vec<u8>> {
-        let data =
-            send(self.authorize(client()?.get(format!("{ORIGIN}/api/projects/{id}/preview"))))?
-                .bytes()?;
-        Ok(data.to_vec())
+    pub fn thumbnail(&self, id: Uuid, revision: u64) -> Result<Option<rune::Pixels>> {
+        Cache::for_session(&self.token).preview(id, revision, || {
+            let data = send(self.authorize(
+                client()?.get(format!("{ORIGIN}/api/projects/{id}/preview?v={revision}")),
+            ))?
+            .bytes()?;
+            Ok(data.to_vec())
+        })
     }
     pub fn opened(&self, id: &str) -> Result<()> {
         send(
@@ -495,6 +572,69 @@ mod tests {
         assert!(chunks.is_empty());
         assert_eq!(cache, fetched);
         assert_eq!(original, packed);
+    }
+
+    #[test]
+    fn shared_images_survive_reopening_and_only_new_chunks_are_fetched() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = Cache::temporary();
+        let mut packed = image_doc();
+        let mut chunks = HashMap::new();
+        extract(&mut packed, &mut HashSet::new(), |key, part| {
+            chunks.insert(key.to_owned(), part.to_owned());
+            Ok(())
+        })
+        .unwrap();
+        let requests = AtomicUsize::new(0);
+        let fetch = |doc: &mut Document| {
+            load_assets(doc, &cache, |key| {
+                requests.fetch_add(1, Ordering::Relaxed);
+                Ok(chunks[key].clone())
+            })
+            .unwrap();
+        };
+        fetch(&mut packed.clone());
+        assert_eq!(requests.swap(0, Ordering::Relaxed), 2);
+        fetch(&mut packed.clone());
+        assert_eq!(requests.load(Ordering::Relaxed), 0);
+        cache.clear();
+        let (key, part) = chunks.iter().next().unwrap();
+        cache.uploaded(key, part);
+        fetch(&mut packed);
+        assert_eq!(requests.load(Ordering::Relaxed), 1);
+        assert_eq!(packed, image_doc());
+        cache.clear();
+    }
+
+    #[test]
+    #[ignore = "Run with cloud.mjs --production --cache using a disposable account"]
+    fn desktop_live_media_cache() {
+        use std::{io::Read, sync::atomic::Ordering, time::Instant};
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input).unwrap();
+        let (id, token) = input.split_once('\n').unwrap();
+        let project = Uuid::parse_str(id).unwrap();
+        let session = Session {
+            email: String::new(),
+            token: token.to_owned(),
+        };
+        let cache = Cache::for_session(token);
+        for attempt in 0..2 {
+            let start = Instant::now();
+            let data = session.open(&project.to_string()).unwrap();
+            let images = crate::files::images(&data.doc, &Default::default()).unwrap();
+            let gets = ASSET_GETS.swap(0, Ordering::Relaxed);
+            println!(
+                "Open {}: {} images, {} asset GETs, {} ms including manifest and decode",
+                attempt + 1,
+                images.len(),
+                gets,
+                start.elapsed().as_millis()
+            );
+            assert_eq!(images.len(), 7);
+            assert_eq!(gets, if attempt == 0 { 8 } else { 0 });
+        }
+        cache.clear();
     }
 
     #[test]

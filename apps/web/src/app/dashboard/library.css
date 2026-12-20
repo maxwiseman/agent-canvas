@@ -274,15 +274,6 @@ body:has(.projects-home) > .top {
 	height: 81%;
 	object-fit: contain;
 	filter: drop-shadow(0 2px 4px #14172a17);
-	transition: transform 0.2s ease;
-}
-.project-card a:hover .project-preview:after {
-	border-color: color-mix(in srgb, var(--muted) 45%, transparent);
-}
-@media (prefers-reduced-motion: no-preference) {
-	.project-card a:hover img {
-		transform: scale(1.025);
-	}
 }
 .project-caption {
 	padding: 11px 36px 2px 2px;

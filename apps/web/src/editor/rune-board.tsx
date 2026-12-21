@@ -218,7 +218,7 @@ export function RuneBoard({
 					fit: fit.token,
 					focus:
 						fit.mode === "selection" ||
-						(fit.mode === "initial" && window.innerWidth < 860),
+						(fit.mode === "initial" && window.innerWidth < 600),
 				}),
 				replace ? JSON.stringify(doc) : undefined,
 			);

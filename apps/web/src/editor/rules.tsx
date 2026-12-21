@@ -65,9 +65,6 @@ export function Checks() {
 						: "No current findings"}{" "}
 					· {reports.length} enabled
 				</p>
-				<button type="button" onClick={() => e.dialog({ kind: "rule" })}>
-					New rule
-				</button>
 			</Section>
 			{s.doc.rules.map((rule) => {
 				const r = reports.find((item) => item.rule === rule.id);

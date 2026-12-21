@@ -245,7 +245,7 @@ struct ProjectBrowser: View {
             }
           }
         }.frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 34)
+          .scenePadding(.horizontal).padding(.top, 12).padding(.bottom, 34)
       }
       .refreshable {
         library.failure = nil

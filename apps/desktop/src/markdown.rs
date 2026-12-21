@@ -78,13 +78,7 @@ impl Chat {
         let mut content = if b.divider {
             t.rule()
         } else if !b.table.is_empty() {
-            let mut table = col()
-                .w_full()
-                .gap(1.)
-                .padding(1.)
-                .fill(t.line)
-                .radius(9.)
-                .clip_corners([9.; 4]);
+            let mut table = col().w_full().gap(1.).fill(t.line).clip_corners([8.; 4]);
             for (index, cells) in b.table.iter().enumerate() {
                 let mut tr = row().w_full().gap(1.);
                 for cell in cells {
@@ -106,7 +100,12 @@ impl Chat {
                 }
                 table = table.child(tr);
             }
-            table
+            col()
+                .w_full()
+                .padding(1.)
+                .fill(t.line)
+                .radius(9.)
+                .child(table)
         } else if let Some(language) = &b.code {
             let mut code = col()
                 .w_full()

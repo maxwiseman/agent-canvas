@@ -15,6 +15,7 @@ import {
 	Undo2,
 	X,
 } from "lucide-react";
+import Image from "next/image";
 import { Avatar, IconButton, useEditor } from "./ui";
 export function Header() {
 	const { s, e } = useEditor();
@@ -41,15 +42,7 @@ export function Header() {
 					aria-label="Back to projects"
 				>
 					<ChevronLeft className="phone-only" size={23} />
-					<svg
-						viewBox="0 0 26 24"
-						width={23}
-						height={23}
-						fill="currentColor"
-						aria-hidden="true"
-					>
-						<path d="M1 22 11 4l6 12-3 6zM12 2h13v14H18L12 5z" />
-					</svg>
+					<Image unoptimized src="/mark.svg" width={25} height={25} alt="" />
 					<span>Agent Canvas</span>
 				</button>
 				<div className="tabs">
@@ -87,6 +80,7 @@ export function Header() {
 					icon={Plus}
 					size={19}
 					label="Agents"
+					data-anchor="agents"
 					onClick={() => e.dialog({ kind: "agents" })}
 				/>
 			</div>
@@ -125,6 +119,7 @@ export function Header() {
 					<IconButton
 						icon={Share}
 						label="Export"
+						data-anchor="export"
 						onClick={() => e.dialog({ kind: "export" })}
 					/>
 				</div>

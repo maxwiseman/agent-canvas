@@ -68,7 +68,7 @@ struct StudioSheet: View {
     case .products:
       ScrollView {
         VStack(spacing: 2) { PresetList(s: s) }.padding(.horizontal, 12)
-      }
+      }.background(Color(uiColor: .secondarySystemGroupedBackground))
     case .comment: CommentForm(s: s)
     case .rule: RuleForm(s: s)
     case .logo: LogoForm(s: s)

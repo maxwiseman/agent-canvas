@@ -25,7 +25,7 @@ import { Confirm, IconButton, useEditor, Window } from "./ui";
 function Project() {
 	const { e, s } = useEditor();
 	return (
-		<Window title={s.doc.name}>
+		<Window title={s.doc.name} from="project">
 			<div className="menu">
 				<button type="button" onClick={() => e.dialog({ kind: "name" })}>
 					<PenLine size={16} />
@@ -106,6 +106,7 @@ function Sync() {
 	const [busy, busyWith] = useState(false);
 	return (
 		<Window
+			from="sync"
 			title={room ? "Cloud sync" : s.local ? "On this device" : "Local example"}
 		>
 			{room ? (
@@ -340,7 +341,7 @@ export function Dialogs() {
 			return <RuleForm />;
 		case "export":
 			return (
-				<Window title={s.primary?.name ?? s.currentPage.name}>
+				<Window title={s.primary?.name ?? s.currentPage.name} from="export">
 					<ExportPanel />
 				</Window>
 			);

@@ -94,6 +94,15 @@ impl RoundedRow {
     }
 }
 
+/// Rune takes a disabled control out of the focus order but doesn't dim it.
+pub fn available(control: El, on: bool) -> El {
+    if on {
+        control
+    } else {
+        control.disabled(true).opacity(0.35)
+    }
+}
+
 pub fn spacer() -> El {
     el().grow(1.)
 }

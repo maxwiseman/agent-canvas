@@ -57,12 +57,12 @@ struct CheckList: View {
   var body: some View {
     PanelSection("Brand rules", extra: "plus", action: { s.sheet = .rule }) {
       let issues = s.checks.reduce(0) { $0 + $1["issues"].int }
-      Text("\(s.checks.count) enabled · \(issues) findings").foregroundStyle(.secondary)
+      Text("\(s.checks.count) enabled · \(issues) \(issues == 1 ? "finding" : "findings")")
+        .foregroundStyle(.secondary)
       Text("Checks flag issues for review. You can ignore a finding on a specific layer.").font(
         .footnote
       ).foregroundStyle(.secondary)
       Button("Design guide", systemImage: "book") { s.sheet = .guide }.frame(minHeight: 36)
-      Button("Add rule", systemImage: "plus") { s.sheet = .rule }.frame(minHeight: 36)
     }
     ForEach(s.doc["rules"].array) { rule in
       VStack(alignment: .leading, spacing: 9) {

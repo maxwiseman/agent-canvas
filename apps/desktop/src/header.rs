@@ -168,14 +168,18 @@ pub fn header(s: &Studio, t: Theme, m: Metrics, chrome: ChromeInsets) -> El {
     if s.active.is_none() {
         bar = bar
             .child(
-                t.button("undo", "Undo   ⌘Z", &i::UNDO)
-                    .disabled(s.editor.undo_label().is_none())
-                    .on_press(|s: &mut Studio| s.undo(false)),
+                available(
+                    t.button("undo", "Undo   ⌘Z", &i::UNDO),
+                    s.editor.undo_label().is_some(),
+                )
+                .on_press(|s: &mut Studio| s.undo(false)),
             )
             .child(
-                t.button("redo", "Redo   ⇧⌘Z", &i::REDO)
-                    .disabled(s.editor.redo_label().is_none())
-                    .on_press(|s: &mut Studio| s.undo(true)),
+                available(
+                    t.button("redo", "Redo   ⇧⌘Z", &i::REDO),
+                    s.editor.redo_label().is_some(),
+                )
+                .on_press(|s: &mut Studio| s.undo(true)),
             )
             .child(t.divider())
             .child(

@@ -239,10 +239,12 @@ export function Window({
 	title,
 	children,
 	wide = false,
+	from,
 }: {
 	title: string;
 	children: ReactNode;
 	wide?: boolean;
+	from?: "project" | "agents" | "sync" | "export";
 }) {
 	const { e, s } = useEditor();
 	const el = useRef<HTMLDialogElement>(null);
@@ -255,6 +257,7 @@ export function Window({
 		<dialog
 			ref={el}
 			className={wide ? "dialog wide" : "dialog"}
+			data-from={from}
 			aria-label={title}
 			onCancel={() => e.dialog()}
 			onPointerDown={(ev) => {

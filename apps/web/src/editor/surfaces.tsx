@@ -1,6 +1,8 @@
 import {
+	ArrowDown,
 	ArrowLeft,
 	ArrowRight,
+	ArrowUp,
 	Copy,
 	FilePlus2,
 	Grid2X2,
@@ -13,7 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Preview } from "./preview";
 import type { Layer } from "./types";
-import { IconButton, Section, useEditor } from "./ui";
+import { IconButton, Section, Select, useEditor } from "./ui";
 
 function Presentation({
 	frames,
@@ -57,7 +59,9 @@ function Presentation({
 					disabled={!current}
 					onClick={() => set(current - 1)}
 				/>
-				{current + 1} / {frames.length}
+				<span>
+					{current + 1} / {frames.length}
+				</span>
 				<IconButton
 					icon={ArrowRight}
 					label="Next"
@@ -177,29 +181,37 @@ export function Surfaces({ selection }: { selection: Layer }) {
 						aria-pressed={i === index}
 						onClick={() => focus(f.id)}
 					>
-						{i + 1}
-						<span>
-							<Preview root={f.id} edge={128} />
+						<small>{i + 1}</small>
+						<span className="surface-thumb">
+							<Preview root={f.id} edge={192} />
 						</span>
-						<strong>
-							{f.surface?.section && `${f.surface.section} · `}
-							{f.name}
-						</strong>
-						{(f.hidden || f.surface?.skipped) && "Skip"}
+						<span className="surface-name">
+							<strong>{f.name}</strong>
+							{(f.surface?.section || f.hidden || f.surface?.skipped) && (
+								<small>
+									{[
+										f.surface?.section,
+										(f.hidden || f.surface?.skipped) && "Skipped",
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</small>
+							)}
+						</span>
 					</button>
 				))}
 			</div>
 			{frame && (
 				<>
-					<div className="surface-actions">
+					<div className="surface-tools">
 						<IconButton
-							icon={ArrowLeft}
+							icon={ArrowUp}
 							label="Move earlier"
 							disabled={index === 0}
 							onClick={() => edit("move", { id: frame.id, index: index - 1 })}
 						/>
 						<IconButton
-							icon={ArrowRight}
+							icon={ArrowDown}
 							label="Move later"
 							disabled={index === frames.length - 1}
 							onClick={() => edit("move", { id: frame.id, index: index + 1 })}
@@ -255,17 +267,21 @@ export function Surfaces({ selection }: { selection: Layer }) {
 										edit("update", { id: frame.id, notes: ev.target.value });
 								}}
 							/>
-							<select
-								aria-label="Transition"
-								value={frame.surface?.transition ?? "cut"}
-								onChange={(ev) =>
-									edit("update", { id: frame.id, transition: ev.target.value })
-								}
-							>
-								<option value="cut">Cut</option>
-								<option value="fade">Fade</option>
-								<option value="push">Push</option>
-							</select>
+							<div className="slide-transition">
+								<span className="subtle">Transition</span>
+								<Select
+									label="Transition"
+									value={frame.surface?.transition ?? "cut"}
+									onChange={(transition) =>
+										edit("update", { id: frame.id, transition })
+									}
+									options={[
+										["cut", "Cut"],
+										["fade", "Fade"],
+										["push", "Push"],
+									]}
+								/>
+							</div>
 						</div>
 					)}
 				</>
@@ -273,6 +289,7 @@ export function Surfaces({ selection }: { selection: Layer }) {
 			<div className="surface-actions">
 				<button
 					type="button"
+					className="accent"
 					disabled={!visible.length}
 					onClick={() => play(true)}
 				>

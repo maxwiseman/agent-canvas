@@ -20,7 +20,7 @@ struct ProductPreset: Identifiable {
     Self("website", "Website", "1440 × 1024", "macwindow"),
     Self("mobile", "Mobile", "393 × 852", "iphone"),
     Self("t_shirt", "T-shirt", "1200 × 1200", "tshirt"),
-    Self("hoodie", "Hoodie", "1200 × 1200", "figure.arms.open"),
+    Self("hoodie", "Hoodie", "1200 × 1200", "jacket"),
     Self("brochure", "Brochure", "1650 × 1275", "book"),
     Self("pass", "Pass", "900 × 450", "ticket"),
   ]

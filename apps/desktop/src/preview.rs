@@ -2,6 +2,9 @@
 use resvg::{tiny_skia, usvg};
 use std::sync::{Arc, OnceLock};
 
+/// The project card shares this color, so the artwork has no visible slab.
+pub const MATTE: u32 = 0xE8E9ED;
+
 pub fn png(svg: &str) -> Result<Vec<u8>, String> {
     static FONTS: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
     let fonts = FONTS.get_or_init(|| {
@@ -22,7 +25,8 @@ pub fn png(svg: &str) -> Result<Vec<u8>, String> {
     }
     let mut pixels =
         tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("No space for preview.")?;
-    pixels.fill(tiny_skia::Color::from_rgba8(232, 233, 237, 255));
+    let [_, r, g, b] = MATTE.to_be_bytes();
+    pixels.fill(tiny_skia::Color::from_rgba8(r, g, b, 255));
     resvg::render(
         &tree,
         tiny_skia::Transform::identity(),

@@ -269,6 +269,17 @@ struct AssetList: View {
       }.disabled(s.selection.isEmpty || s.locked).frame(minHeight: 36)
     }
   }
+  /// Light artwork needs a dark tile, and dark artwork a light one.
+  private func tile(_ id: Int) -> Color {
+    func pale(_ node: Payload) -> Bool {
+      (node["fill"].exists && UIColor.isPale(s.board.rgb(node["fill"])))
+        || node.children.contains(where: pale)
+    }
+    if let node = s.board.items[id]?.node, pale(node) {
+      return Color(uiColor: UIColor(rgb: 0x43444e))
+    }
+    return Color(uiColor: UIColor(rgb: 0xe2e2e6))
+  }
   private func row(_ id: Int, _ label: String) -> some View {
     let _ = s.mediaVersion
     return HStack(spacing: 6) {
@@ -284,7 +295,7 @@ struct AssetList: View {
             }
           }
           .frame(width: 36, height: 36)
-          .background(.gray.opacity(0.20), in: RoundedRectangle(cornerRadius: 8))
+          .background(tile(id), in: RoundedRectangle(cornerRadius: 8))
           Text(label).lineLimit(1)
           Spacer(minLength: 0)
         }.contentShape(.rect)
@@ -299,7 +310,9 @@ struct AssetList: View {
         .contentShape(.rect(cornerRadius: 8))
       }.hoverEffect(.highlight).accessibilityLabel("Place \(label)")
     }
-    .padding(4).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+    .padding(4).background(
+      Color(uiColor: .label).opacity(0.045), in: RoundedRectangle(cornerRadius: 12)
+    )
     .buttonStyle(.plain)
   }
 }
@@ -330,7 +343,8 @@ struct Palette: View {
               .aspectRatio(1, contentMode: .fit)
               .overlay {
                 if s.primary?.node["fill"]["swatch"].int == swatch.id {
-                  Image(systemName: "checkmark").foregroundStyle(.white).shadow(radius: 1)
+                  Image(systemName: "checkmark").fontWeight(.semibold)
+                    .foregroundStyle(UIColor.isPale(swatch["rgb"].int) ? .black : .white)
                 }
               }
             }.buttonStyle(.plain).accessibilityLabel(swatch.name).help(swatch.name)

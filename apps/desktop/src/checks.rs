@@ -628,7 +628,7 @@ pub fn panel(s: &Studio, t: Theme) -> El {
                     }),
             )
             .child(
-                t.button(format!("remove-rule-{id}"), "Remove rule", &i::MINUS)
+                t.button(format!("remove-rule-{id}"), "Remove rule", &i::TRASH)
                     .size(22., 22.)
                     .on_press(move |s: &mut Studio| {
                         s.edit("Remove rule", |scene| scene.apply(Edit::RemoveRule { id }));

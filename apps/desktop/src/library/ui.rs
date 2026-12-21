@@ -427,11 +427,15 @@ fn tile(item: &Card, w: f32, h: f32, t: Theme, index: usize) -> El {
         .center()
         .radius(12.)
         .continuous_corners()
-        .fill(t.field)
+        .fill(if item.pixels.is_some() {
+            rgb(crate::preview::MATTE)
+        } else {
+            t.field
+        })
         .border(1., t.line)
         .clip_corners([12.; 4]);
     preview = if let Some(p) = &item.pixels {
-        preview.child(fitted(p, w - 40., h - 36.).shadow(2., 8., Color::BLACK.alpha(0.14)))
+        preview.child(fitted(p, w - 40., h - 36.))
     } else {
         preview.child(icon(&i::PAGE, 34.).color(t.faint))
     };

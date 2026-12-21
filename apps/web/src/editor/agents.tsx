@@ -39,7 +39,7 @@ function hint(agent: Agent, remote: boolean, local = false) {
 export function AgentList() {
 	const { e, s } = useEditor();
 	return (
-		<Window title="Agents">
+		<Window title="Agents" from="agents">
 			<div className="menu">
 				{s.doc.agents?.map((a) => (
 					<button key={a.id} type="button" onClick={() => e.openAgent(a.id)}>

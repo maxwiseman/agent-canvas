@@ -16,6 +16,13 @@ extension UIColor {
     func byte(_ value: CGFloat) -> Int { Int((min(1, max(0, value)) * 255).rounded()) }
     return byte(r) << 16 | byte(g) << 8 | byte(b)
   }
+  /// Whether white marks would disappear on this color.
+  static func isPale(_ rgb: Int) -> Bool {
+    let red = 0.2126 * Double((rgb >> 16) & 255)
+    let green = 0.7152 * Double((rgb >> 8) & 255)
+    let blue = 0.0722 * Double(rgb & 255)
+    return red + green + blue > 184
+  }
 }
 
 // The interactive surface lives in Rune. This offscreen painter supplies

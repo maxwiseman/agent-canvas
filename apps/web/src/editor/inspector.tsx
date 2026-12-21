@@ -2,18 +2,30 @@ import {
 	AlignCenter,
 	AlignLeft,
 	AlignRight,
+	AppWindow,
 	ArrowDown,
 	ArrowUp,
+	BookOpen,
 	Check,
 	ChevronsUp,
 	Copy,
+	createLucideIcon,
 	ExternalLink,
+	FileImage,
 	FileText,
+	GalleryHorizontalEnd,
 	Link2,
 	Link2Off,
+	type LucideIcon,
 	Minus,
 	Plus,
+	Presentation,
+	RectangleVertical,
 	Settings2,
+	Shirt,
+	Smartphone,
+	Square,
+	Ticket,
 	Trash2,
 	X,
 } from "lucide-react";
@@ -40,6 +52,30 @@ import {
 	useEditor,
 } from "./ui";
 
+// Lucide has no hoodie. This is the same drawing the Mac app uses.
+const Hoodie = createLucideIcon("hoodie", [
+	[
+		"path",
+		{
+			d: "M7 6C7 0.5 17 0.5 17 6L21 8L22 19L18 20L17 13V21H7V13L6 20L2 19L3 8ZM7 6L12 9L17 6M10 10V13M14 10V13M9 18L10 16H14L15 18",
+			key: "body",
+		},
+	],
+]);
+const productIcons: Record<Product, LucideIcon> = {
+	deck: Presentation,
+	carousel: GalleryHorizontalEnd,
+	pdf: FileText,
+	poster: FileImage,
+	social: Square,
+	story: RectangleVertical,
+	website: AppWindow,
+	mobile: Smartphone,
+	t_shirt: Shirt,
+	hoodie: Hoodie,
+	brochure: BookOpen,
+	pass: Ticket,
+};
 export function ProductList() {
 	const { e } = useEditor();
 	function add(product: Product) {
@@ -55,14 +91,18 @@ export function ProductList() {
 	}
 	return (
 		<div className="product-list">
-			{products.map(([id, name, w, h]) => (
-				<button key={id} type="button" onClick={() => add(id)}>
-					<span>{name}</span>
-					<span>
-						{w} × {h}
-					</span>
-				</button>
-			))}
+			{products.map(([id, name, w, h]) => {
+				const Icon = productIcons[id];
+				return (
+					<button key={id} type="button" onClick={() => add(id)}>
+						<Icon size={16} strokeWidth={1.6} aria-hidden="true" />
+						<span>{name}</span>
+						<span>
+							{w} × {h}
+						</span>
+					</button>
+				);
+			})}
 		</div>
 	);
 }
@@ -156,7 +196,13 @@ function BrandColors() {
 				/>
 			}
 		>
-			<div className="swatches">
+			{!s.doc.swatches.length && (
+				<button type="button" onClick={() => e.dialog({ kind: "swatches" })}>
+					<Plus size={14} />
+					Add a color
+				</button>
+			)}
+			<div className="swatches" hidden={!s.doc.swatches.length}>
 				{s.doc.swatches.map((color) => (
 					<button
 						type="button"
@@ -182,11 +228,6 @@ function BrandColors() {
 						)}
 					</button>
 				))}
-				{!s.doc.swatches.length && (
-					<button type="button" onClick={() => e.dialog({ kind: "swatches" })}>
-						Add a color
-					</button>
-				)}
 			</div>
 		</Section>
 	);

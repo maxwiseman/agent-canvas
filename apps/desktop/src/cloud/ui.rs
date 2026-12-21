@@ -270,11 +270,15 @@ impl Studio {
                 .child(login_input(cloud, t, 0))
                 .child(login_input(cloud, t, 1));
             if cloud.join {
-                body = body.child(login_input(cloud, t, 2)).child(
-                    t.caption("Leave the code blank to use this checkout’s private invite.")
-                        .wrap()
-                        .w_full(),
-                );
+                body = body.child(login_input(cloud, t, 2));
+                // Only a development build can fill in the invite by itself.
+                if cfg!(debug_assertions) {
+                    body = body.child(
+                        t.caption("Leave the code blank to use this checkout’s private invite.")
+                            .wrap()
+                            .w_full(),
+                    );
+                }
             }
             body = body.child(
                 actions()

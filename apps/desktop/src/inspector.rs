@@ -131,7 +131,7 @@ fn product_glyph(p: Product) -> &'static Icon {
         Product::Mobile => &i::PHONE,
         Product::Story => &i::PAGE,
         Product::Website => &i::SCREEN,
-        Product::Deck => &i::SCREEN,
+        Product::Deck => &i::DECK,
         Product::Carousel => &i::LAYERS,
         Product::Pdf => &i::PAGE,
         Product::Pass => &i::PASS,
@@ -233,6 +233,14 @@ fn fabric(s: &Studio, t: Theme) -> El {
         ))
 }
 
+/// Dark brand colors need a brighter outline to stay visible on a dark panel.
+fn swatch_edge(t: Theme) -> Color {
+    if t.dark {
+        Color::WHITE.alpha(0.22)
+    } else {
+        t.hover
+    }
+}
 fn brand(s: &Studio, t: Theme) -> El {
     let mut group = section("brand").child(
         heading(t, "Brand colors").child(
@@ -258,7 +266,7 @@ fn brand(s: &Studio, t: Theme) -> El {
                 .size(31., 31.)
                 .radius(8.)
                 .continuous_corners()
-                .border(1., t.hover)
+                .border(1., swatch_edge(t))
                 .fill(rgb(swatch.rgb))
                 .center()
                 .on_press(move |s: &mut Studio| {
@@ -702,7 +710,7 @@ fn color(s: &Studio, t: Theme, target: ColorTarget) -> El {
             ROW.square(el(), SWATCH)
                 .key(key.clone())
                 .fill(rgb(target.color(s)))
-                .border(1., t.hover)
+                .border(1., swatch_edge(t))
                 .role("button")
                 .label("Choose color")
                 .help("Choose color")

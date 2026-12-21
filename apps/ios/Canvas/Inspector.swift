@@ -68,9 +68,8 @@ struct DesignList: View {
   }
 
   private func quickActions(_ item: Item) -> some View {
-    HStack(spacing: 0) {
+    HStack(spacing: 7) {
       Button("Duplicate", systemImage: "plus.square.on.square") { s.edit(["op": "duplicate"]) }
-      Spacer()
       Menu {
         Button("Bring to front") { s.edit(["op": "order", "direction": "front"]) }
         Button("Bring forward") { s.edit(["op": "order", "direction": "forward"]) }
@@ -78,8 +77,7 @@ struct DesignList: View {
         Button("Send to back") { s.edit(["op": "order", "direction": "back"]) }
       } label: {
         Label("Arrange", systemImage: "square.3.layers.3d")
-      }
-      Spacer()
+      }.accessibilityLabel("Arrange")
       Menu {
         Button("New logo variant", systemImage: "seal") { s.sheet = .logo }
         Button("Create component", systemImage: "square.grid.2x2") {
@@ -95,12 +93,12 @@ struct DesignList: View {
         }
         Button("Lock", systemImage: "lock") { s.set(item.id, "locked", true) }
       } label: {
-        Label("Layer actions", systemImage: "ellipsis.circle")
-      }
-      Spacer()
+        Label("More", systemImage: "ellipsis")
+      }.accessibilityLabel("Layer actions")
       Button("Delete", systemImage: "trash", role: .destructive) { s.edit(["op": "delete"]) }
+        .foregroundStyle(.red)
     }
-    .font(.body).labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+    .labelStyle(TileLabel()).buttonStyle(.plain)
     .disabled(s.locked)
   }
 
@@ -131,6 +129,12 @@ private struct Properties: View {
   }
 
   var body: some View {
+    PanelSection("Name") {
+      TextField(
+        "Layer name",
+        text: Binding(get: { node.name }, set: { if !$0.isEmpty { s.set(node.id, "name", $0) } })
+      ).softField()
+    }
     position
     if node.kind == "text" { type }
     if node.kind == "instance" { instance }
@@ -161,10 +165,6 @@ private struct Properties: View {
     PanelSection(
       "Position", extra: linked ? "link" : "link.badge.plus", action: { linked.toggle() }
     ) {
-      TextField(
-        "Layer name",
-        text: Binding(get: { node.name }, set: { if !$0.isEmpty { s.set(node.id, "name", $0) } })
-      ).textFieldStyle(.roundedBorder)
       HStack {
         coordinate("x")
         coordinate("y")
@@ -371,8 +371,31 @@ struct MetricField: View {
           }
         }
     }
-    .padding(.horizontal, 9).frame(minHeight: 36)
-    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+    .softField()
+  }
+}
+
+/// An icon over its name, at an equal share of the row.
+private struct TileLabel: LabelStyle {
+  @Environment(\.isEnabled) private var enabled
+  func makeBody(configuration: Configuration) -> some View {
+    VStack(spacing: 4) {
+      configuration.icon.font(.system(size: 17, weight: .medium)).frame(height: 21)
+      configuration.title.font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+    }
+    .frame(maxWidth: .infinity, minHeight: 52)
+    .background(Color(uiColor: .label).opacity(0.055), in: RoundedRectangle(cornerRadius: 11))
+    .contentShape(.rect(cornerRadius: 11))
+    .opacity(enabled ? 1 : 0.4)
+  }
+}
+
+extension View {
+  /// The inspector's filled field, shared by text and numbers.
+  fileprivate func softField() -> some View {
+    textFieldStyle(.plain)
+      .padding(.horizontal, 9).padding(.vertical, 6).frame(minHeight: 36)
+      .background(Color(uiColor: .label).opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
   }
 }
 private struct SurfacePanel: View {
@@ -383,6 +406,15 @@ private struct SurfacePanel: View {
   @State private var position = 0
   private var frames: [Payload] {
     root.children.filter { $0["product"].text == root["collection"].text }
+  }
+  private var unit: String {
+    switch root["collection"].text {
+    case "deck": "Slides"
+    case "carousel": "Cards"
+    case "mobile", "website": "Screens"
+    case "t_shirt", "hoodie": "Sides"
+    default: "Pages"
+    }
   }
   private var visible: [Payload] {
     frames.filter { !$0["hidden"].bool && !$0["surface"]["skipped"].bool }
@@ -407,44 +439,67 @@ private struct SurfacePanel: View {
     if let active { edit["after"] = active }
     change(edit)
   }
+  private func card(_ f: Payload, _ index: Int) -> some View {
+    VStack(spacing: 5) {
+      Group {
+        // The thumbnail is square. Crop it to the artwork so the outline fits.
+        if let image = ScenePainter().thumbnail(s, source: f.id) {
+          let size = f.frame.size
+          let fit = min(88 / max(1, size.width), 54 / max(1, size.height))
+          let side = max(size.width, size.height) * fit
+          Image(uiImage: image).resizable().frame(width: side, height: side)
+            .frame(width: size.width * fit, height: size.height * fit).clipped()
+            .overlay(Rectangle().strokeBorder(.primary.opacity(0.18), lineWidth: 0.5))
+        }
+      }.frame(width: 88, height: 54)
+      Text("\(Text("\(index + 1)").foregroundStyle(.secondary))  \(f.name)")
+        .font(.caption).lineLimit(1)
+    }
+    .frame(width: 88).padding(6)
+    .background(
+      active == f.id ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 11)
+    )
+    .opacity(f["surface"]["skipped"].bool ? 0.5 : 1)
+  }
   private func details(_ f: Payload, _ index: Int) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack {
+      HStack(spacing: 7) {
         Button("Earlier", systemImage: "arrow.left") {
           change(["action": "move", "id": f.id, "index": index - 1])
         }.disabled(index == 0)
-        Spacer()
         Button("Later", systemImage: "arrow.right") {
           change(["action": "move", "id": f.id, "index": index + 1])
         }.disabled(index + 1 == frames.count)
-        Spacer()
-        Button("Duplicate", systemImage: "plus.square.on.square") {
+        Button("Copy", systemImage: "plus.square.on.square") {
           change(["action": "duplicate", "id": f.id])
-        }
-        Spacer()
-        Button("Reuse layout", systemImage: "rectangle.3.group") {
+        }.accessibilityLabel("Duplicate")
+        Button("Reuse", systemImage: "rectangle.3.group") {
           change(["action": "add", "after": f.id, "template": f.id])
-        }
-        Spacer()
+        }.accessibilityLabel("Reuse layout")
         Button("Remove", systemImage: "trash", role: .destructive) {
           change(["action": "remove", "id": f.id])
-        }.disabled(frames.count < 2)
-      }.labelStyle(.iconOnly).buttonStyle(.borderless)
+        }.foregroundStyle(.red).disabled(frames.count < 2)
+      }.labelStyle(TileLabel()).buttonStyle(.plain)
       Toggle(
         "Skip in presentation and PDF",
         isOn: Binding(
           get: { f["surface"]["skipped"].bool },
           set: { change(["action": "update", "id": f.id, "skipped": $0]) }))
       if root["collection"].text == "deck" {
-        TextField("Section", text: binding(f, "section"))
+        TextField("Section", text: binding(f, "section")).softField()
         TextField("Speaker notes", text: binding(f, "notes"), axis: .vertical).lineLimit(2...6)
-        Picker("Transition", selection: binding(f, "transition")) {
-          Text("Cut").tag("cut")
-          Text("Fade").tag("fade")
-          Text("Push").tag("push")
+          .softField()
+        HStack {
+          Text("Transition")
+          Spacer()
+          Picker("Transition", selection: binding(f, "transition")) {
+            Text("Cut").tag("cut")
+            Text("Fade").tag("fade")
+            Text("Push").tag("push")
+          }.pickerStyle(.segmented).frame(maxWidth: 210)
         }
       }
-    }.textFieldStyle(.roundedBorder)
+    }
   }
   private func binding(_ f: Payload, _ key: String) -> Binding<String> {
     Binding(
@@ -460,41 +515,41 @@ private struct SurfacePanel: View {
       })
   }
   var body: some View {
-    PanelSection(root.name, extra: "plus", action: add) {
+    PanelSection("\(unit) · \(frames.count)", extra: "plus", action: add) {
       ScrollView(.horizontal) {
-        LazyHStack {
-          ForEach(frames) { f in
+        LazyHStack(spacing: 4) {
+          ForEach(Array(frames.enumerated()), id: \.element.id) { index, f in
             Button {
               s.select(f.id)
               s.fit(selected: true)
             } label: {
-              VStack {
-                if let img = ScenePainter().thumbnail(s, source: f.id) {
-                  Image(uiImage: img).resizable().scaledToFit().frame(width: 84, height: 54)
-                }
-                Text(f.name).font(.caption).lineLimit(1)
-              }.frame(width: 88).padding(6).background(
-                active == f.id ? Color.accentColor.opacity(0.14) : Color.clear,
-                in: .rect(cornerRadius: 10)
-              ).opacity(f["surface"]["skipped"].bool ? 0.5 : 1)
-            }.buttonStyle(.plain)
+              card(f, index)
+            }.buttonStyle(.plain).accessibilityLabel(f.name)
+              .accessibilityAddTraits(active == f.id ? .isSelected : [])
           }
         }
-      }.frame(height: 98)
+      }.scrollIndicators(.hidden).frame(height: 96)
       if let index = frames.firstIndex(where: { $0.id == active }) { details(frames[index], index) }
-      HStack {
-        Button("Overview") {
-          s.select(root.id)
-          s.fit(selected: true)
-        }
-        Spacer()
-        Button("Arrange") { change(["action": "arrange"]) }
-        Spacer()
-        Button("Present") {
+      HStack(spacing: 7) {
+        Button {
           position = 0
           presenting = true
-        }.disabled(visible.isEmpty)
-      }
+        } label: {
+          Label("Present", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 24)
+        }.buttonStyle(.borderedProminent).disabled(visible.isEmpty)
+        Menu {
+          Button("Show all", systemImage: "square.grid.2x2") {
+            s.select(root.id)
+            s.fit(selected: true)
+          }
+          Button("Arrange in order", systemImage: "rectangle.3.group") {
+            change(["action": "arrange"])
+          }
+        } label: {
+          Image(systemName: "ellipsis").frame(width: 48, height: 38)
+            .background(Color(uiColor: .label).opacity(0.055), in: Capsule())
+        }.buttonStyle(.plain).accessibilityLabel("\(root.name) options")
+      }.padding(.top, 4)
     }.fullScreenCover(isPresented: $presenting) {
       VStack {
         TabView(selection: $position) {

@@ -454,7 +454,7 @@ body:has(.studio) > .top {
 	& .layer-list {
 		padding: var(--inset);
 	}
-	& .section-head {
+	& :is(.page-list, .layer-list) .section-head {
 		margin: 0 calc(var(--pad) - var(--inset)) 7px;
 	}
 	& .page-list {
@@ -617,14 +617,21 @@ body:has(.studio) > .top {
 		gap: 3px;
 	}
 	& .product-list button {
-		justify-content: space-between;
+		justify-content: start;
+		gap: 10px;
 		background: transparent;
+		& svg {
+			flex: none;
+			color: var(--muted);
+		}
 		&:hover {
 			background: var(--soft);
 		}
 		& span + span {
+			margin-left: auto;
 			color: var(--muted);
 			font-weight: 420;
+			font-variant-numeric: tabular-nums;
 			font-size: 0.93em;
 		}
 	}
@@ -705,6 +712,9 @@ body:has(.studio) > .top {
 	}
 	& .check {
 		overflow-wrap: anywhere;
+	}
+	& .check > :not(.row) {
+		margin-left: 24px;
 	}
 	& .finding {
 		display: grid;
@@ -1070,6 +1080,77 @@ body:has(.studio) > .top {
 	}
 	& .menu button :is(small, svg):last-child:not(:first-child) {
 		margin-left: auto;
+	}
+}
+/* Header menus open under their button. Phones and browsers without anchor
+   positioning keep the centered dialog. */
+.studio {
+	& .project-title {
+		anchor-name: --project;
+	}
+	& .sync {
+		anchor-name: --sync;
+	}
+	& [data-anchor="agents"] {
+		anchor-name: --agents;
+	}
+	& [data-anchor="export"] {
+		anchor-name: --export;
+	}
+}
+@supports (position-area: bottom) {
+	@media (min-width: 860px) {
+		.studio .dialog[data-from] {
+			inset: auto;
+			margin: 5px 0 0;
+			width: 288px;
+			max-height: calc(100dvh - var(--bar) - 24px);
+			padding: 13px;
+			border-radius: 14px;
+			position-anchor: --project;
+			position-area: bottom;
+			justify-self: anchor-center;
+			box-shadow:
+				0 14px 44px #0003,
+				0 1px 5px #0001;
+			&::backdrop {
+				background: transparent;
+			}
+			&[data-from="agents"] {
+				position-anchor: --agents;
+				position-area: bottom span-right;
+				justify-self: start;
+			}
+			&:is([data-from="sync"], [data-from="export"]) {
+				position-anchor: --sync;
+				position-area: bottom span-left;
+				justify-self: end;
+			}
+			&[data-from="export"] {
+				position-anchor: --export;
+			}
+			& .dialog-heading {
+				margin-bottom: 7px;
+				padding-left: 5px;
+			}
+			& .menu {
+				margin-inline: -4px;
+			}
+			& > .subtle {
+				margin-inline: 5px;
+			}
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			.studio .dialog[data-from] {
+				animation: popover-in 0.14s cubic-bezier(0.2, 0.8, 0.3, 1);
+			}
+		}
+	}
+}
+@keyframes popover-in {
+	from {
+		opacity: 0;
+		transform: translateY(-5px);
 	}
 }
 .studio .dialog-actions {
@@ -1774,6 +1855,9 @@ body:has(.studio) > .top {
 		--desk: #1b1c20;
 		--shadow: 0 3px 15px #0004, 0 1px 4px #0003, inset 0 1px 0 #ffffff14;
 		--small-shadow: 0 1px 3px #0002;
+		& .dialog button:not(.icon-button, .accent, .menu *, .product-list *) {
+			background: var(--hover);
+		}
 		& .chat .role-picker {
 			background: var(--rail);
 		}
@@ -1984,66 +2068,81 @@ body:has(.studio) > .top {
 .studio .surface-strip {
 	display: grid;
 	gap: 2px;
-	max-height: 222px;
+	max-height: 292px;
+	margin-inline: -6px;
 	overflow: auto;
 	& button {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		border-radius: 8px;
-		padding: 6px;
-		min-width: 0;
-		color: var(--muted);
+		justify-content: start;
+		text-align: left;
+		gap: 9px;
+		height: auto;
+		padding: 5px 8px 5px 4px;
+		border-radius: 9px;
+		background: transparent;
 	}
 	& button:hover {
-		background: var(--hover);
+		background: var(--soft);
 	}
 	& button[aria-pressed="true"] {
 		background: var(--chosen);
-		color: var(--ink);
 	}
-	& span {
-		width: 50px;
-		height: 30px;
+	& small {
+		color: var(--muted);
+		font-size: 0.9em;
+		font-variant-numeric: tabular-nums;
+	}
+	& button > small {
+		width: 16px;
+		text-align: right;
 		flex: none;
 	}
-	& strong {
-		white-space: nowrap;
+	& .surface-thumb {
+		width: 64px;
+		height: 36px;
+		flex: none;
+	}
+	& .surface-thumb img {
+		filter: drop-shadow(0 0 0.5px #0009) drop-shadow(0 1px 1px #0002);
+	}
+	& .surface-name {
+		display: grid;
+		min-width: 0;
+		line-height: 1.3;
+	}
+	& .surface-name > * {
 		overflow: hidden;
 		text-overflow: ellipsis;
-		font-weight: 500;
+	}
+	& strong {
+		font-weight: 530;
+	}
+}
+.studio .surface-tools {
+	display: flex;
+	background: var(--soft);
+	border-radius: 7px;
+	& button.icon-button {
+		flex: 1;
 	}
 }
 .studio .surface-actions {
 	display: flex;
-	gap: 4px;
-	justify-content: space-between;
-	& button:has(> svg + *) {
+	gap: 6px;
+	& button {
 		flex: 1;
-	}
-	& button:not([aria-label]) {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		border-radius: 7px;
-		padding: 8px;
-		background: var(--soft);
-	}
-	& button:not([aria-label]):hover {
-		background: var(--hover);
+		gap: 6px;
 	}
 }
 .studio .slide-meta {
 	display: grid;
 	gap: 6px;
-	& :is(input, textarea, select) {
-		width: 100%;
-		background: var(--soft);
-		border: 0;
-		padding: 8px;
-		color: inherit;
-		border-radius: 7px;
-		font: inherit;
+	& textarea {
+		min-height: 58px;
+	}
+	& .slide-transition {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		align-items: center;
 	}
 }
 .studio .present-product {
@@ -2066,8 +2165,15 @@ body:has(.studio) > .top {
 		justify-content: center;
 		gap: 12px;
 		height: 48px;
-		background: var(--panel);
-		color: var(--ink);
+		background: #1c1c1f;
+		color: #f4f4f6;
+		font-variant-numeric: tabular-nums;
+	}
+	& footer button.icon-button {
+		color: inherit;
+	}
+	& footer button.icon-button:hover {
+		background: #ffffff1f;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		& [data-effect="fade"] {
